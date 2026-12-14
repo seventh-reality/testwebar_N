@@ -25,17 +25,15 @@ function showToast(msg) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toastEl.style.display = 'none';
-  }, 3200);
+  }, 3500);
 }
 
-// Detect iOS Quick Look support
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 if (isIOS) {
   startArBtn.style.display = 'none';
   iosArLink.style.display = 'inline-flex';
 }
 
-// Scene, Camera, Renderer
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(
@@ -51,19 +49,18 @@ const renderer = new THREE.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance'
 });
+renderer.setClearColor(0x000000, 0);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.xr.enabled = true;
 container.appendChild(renderer.domElement);
 
-// 3D Orbit Controls (used in 3D view)
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.target.set(0, 0.4, 0);
 
-// Lights
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
 hemiLight.position.set(0, 4, 0);
 scene.add(hemiLight);
@@ -72,7 +69,6 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
 dirLight.position.set(2, 5, 3);
 scene.add(dirLight);
 
-// Reticle for AR Surface Tracking (SLAM Hit-Test)
 const reticleGeo = new THREE.RingGeometry(0.11, 0.14, 32).rotateX(-Math.PI / 2);
 const reticleMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide });
 const reticle = new THREE.Mesh(reticleGeo, reticleMat);
@@ -80,7 +76,6 @@ reticle.matrixAutoUpdate = false;
 reticle.visible = false;
 scene.add(reticle);
 
-// Model + Animation State
 let model = null;
 let mixer = null;
 let actions = [];
@@ -156,14 +151,12 @@ function toggleAnimation() {
   setAnimationState(!isPlaying, !isPlaying);
 }
 
-// Load ball.glb
 const loader = new GLTFLoader();
 loader.load(
   './assets/ball.glb',
   (gltf) => {
     model = gltf.scene;
 
-    // Normalize size and center on ground
     const box = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
@@ -198,7 +191,6 @@ loader.load(
   }
 );
 
-// 3D Buttons
 btn3dPlay.addEventListener('click', () => toggleAnimation());
 
 btn3dNext.addEventListener('click', () => {
@@ -211,7 +203,6 @@ btn3dReset.addEventListener('click', () => {
   if (!model) return;
   model.position.set(0, 0, 0);
   model.scale.setScalar(1);
-  // Re-fit cleanly
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
@@ -226,7 +217,6 @@ btn3dReset.addEventListener('click', () => {
   controls.update();
 });
 
-// Raycaster for touching/clicking the ball in 3D or AR
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
@@ -245,7 +235,6 @@ function hitTestBallAtScreenPoint(clientX, clientY) {
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (!model) return;
 
-  // In AR: if ball is already placed, touching the ball toggles animation
   if (renderer.xr.isPresenting) {
     if (ballPlacedInAR && hitTestBallAtScreenPoint(e.clientX, e.clientY)) {
       toggleAnimation();
@@ -253,13 +242,11 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // In 3D mode: clicking the ball toggles animation
   if (hitTestBallAtScreenPoint(e.clientX, e.clientY)) {
     toggleAnimation();
   }
 });
 
-// AR Play/Pause Button inside DOM Overlay
 ['click', 'pointerup'].forEach((evtName) => {
   arAnimBtn.addEventListener(evtName, (e) => {
     e.stopPropagation();
@@ -275,7 +262,6 @@ arAnimBtn.addEventListener('beforexrselect', (e) => {
   e.preventDefault();
 });
 
-// WebXR Session & Surface Tracking (Hit-Test + DOM Overlay)
 let currentSession = null;
 let hitTestSource = null;
 let hitTestSourceRequested = false;
@@ -284,7 +270,7 @@ function placeBallAtReticle() {
   if (!model || !reticle.visible) return;
   model.position.setFromMatrixPosition(reticle.matrix);
   model.quaternion.setFromRotationMatrix(reticle.matrix);
-  model.scale.setScalar(0.35); // Comfortable AR scale (~35cm)
+  model.scale.setScalar(0.35);
   model.visible = true;
   ballPlacedInAR = true;
   reticle.visible = false;
@@ -303,6 +289,18 @@ controller.addEventListener('select', () => {
 });
 scene.add(controller);
 
+async function ensureCameraPermission() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    stream.getTracks().forEach((t) => t.stop());
+    return true;
+  } catch (err) {
+    console.warn('Camera permission check:', err);
+    return false;
+  }
+}
+
 startArBtn.addEventListener('click', async () => {
   if (!navigator.xr) {
     showToast('Ee browser lo WebXR ledu. Android Chrome try cheyyi.');
@@ -312,6 +310,12 @@ startArBtn.addEventListener('click', async () => {
   const supported = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
   if (!supported) {
     showToast('Ee device lo WebXR immersive-ar support ledu.');
+    return;
+  }
+
+  const camOk = await ensureCameraPermission();
+  if (!camOk) {
+    showToast('Camera permission allow cheyyi mama!');
     return;
   }
 
@@ -325,6 +329,7 @@ startArBtn.addEventListener('click', async () => {
     currentSession = session;
     renderer.xr.setSession(session);
 
+    document.documentElement.classList.add('xr-active');
     ui3d.classList.add('hidden');
     arOverlay.classList.add('active');
     modeBadge.textContent = 'AR Mode';
@@ -345,11 +350,11 @@ startArBtn.addEventListener('click', async () => {
       hitTestSourceRequested = false;
       reticle.visible = false;
 
+      document.documentElement.classList.remove('xr-active');
       arOverlay.classList.remove('active');
       ui3d.classList.remove('hidden');
       modeBadge.textContent = '3D Mode';
 
-      // Restore 3D view model
       if (model) {
         model.visible = true;
         model.quaternion.identity();
@@ -367,6 +372,7 @@ startArBtn.addEventListener('click', async () => {
     });
   } catch (err) {
     console.error(err);
+    document.documentElement.classList.remove('xr-active');
     showToast('AR session start avvaledhu.');
   }
 });
@@ -378,14 +384,12 @@ exitArBtn.addEventListener('click', async (e) => {
   }
 });
 
-// Resize handling
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Main Render Loop
 renderer.setAnimationLoop((timestamp, frame) => {
   const delta = clock.getDelta();
   if (mixer) {
