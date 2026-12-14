@@ -235,27 +235,6 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
 let xrStarted = false;
 let xrSceneRef = null;
 
-async function checkRearCameraAccess() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    return { ok: false, reason: 'Camera API support ledu.' };
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false
-    });
-    stream.getTracks().forEach((track) => track.stop());
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: err?.name === 'NotAllowedError'
-        ? 'Camera permission deny ayyindhi. Browser settings lo Allow cheyyi.'
-        : `Camera error: ${err?.message || err?.name || 'unavailable'}`
-    };
-  }
-}
-
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
@@ -314,6 +293,8 @@ function buildBallScenePipelineModule() {
 
 function enterARUI() {
   isInAR = true;
+  document.documentElement.style.background = 'transparent';
+  document.body.style.background = 'transparent';
   ui3d.classList.add('hidden');
   arOverlay.classList.add('active');
   modeBadge.textContent = 'AR SLAM Mode';
@@ -323,6 +304,8 @@ function enterARUI() {
 
 function exitARUI() {
   isInAR = false;
+  document.documentElement.style.background = '';
+  document.body.style.background = '';
   arOverlay.classList.remove('active');
   ui3d.classList.remove('hidden');
   modeBadge.textContent = '3D Mode';
@@ -330,15 +313,9 @@ function exitARUI() {
   syncUI();
 }
 
-startArBtn.addEventListener('click', async () => {
+startArBtn.addEventListener('click', () => {
   if (window.__xrScriptError || !window.XR8 || !window.XR8.Threejs || !window.XR8.XrController) {
     showToast('XR8 engine load avvaledhu. ./xr.js and files check cheyyi.');
-    return;
-  }
-
-  const camCheck = await checkRearCameraAccess();
-  if (!camCheck.ok) {
-    showToast(camCheck.reason);
     return;
   }
 
@@ -350,9 +327,12 @@ startArBtn.addEventListener('click', async () => {
 
     const xrCanvas = document.createElement('canvas');
     xrCanvas.id = 'xr-camera-canvas';
+    xrCanvas.style.position = 'fixed';
+    xrCanvas.style.inset = '0';
     xrCanvas.style.width = '100%';
     xrCanvas.style.height = '100%';
     xrCanvas.style.display = 'block';
+    xrCanvas.style.zIndex = '1';
     container.appendChild(xrCanvas);
 
     try {
