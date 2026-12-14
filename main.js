@@ -25,10 +25,9 @@ function showToast(msg) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toastEl.style.display = 'none';
-  }, 3600);
+  }, 4000);
 }
 
-// 3D Preview Scene (used before starting AR)
 const previewScene = new THREE.Scene();
 const previewCamera = new THREE.PerspectiveCamera(
   60,
@@ -64,7 +63,6 @@ function addLights(targetScene) {
 }
 addLights(previewScene);
 
-// Shared GLB Model & Animation Controller
 let loadedGltf = null;
 let previewModel = null;
 let arModel = null;
@@ -99,8 +97,7 @@ function createMixerForModel(obj) {
   if (!obj || !loadedGltf || !loadedGltf.animations || !loadedGltf.animations.length) {
     return null;
   }
-  const m = new THREE.AnimationMixer(obj);
-  return m;
+  return new THREE.AnimationMixer(obj);
 }
 
 function applyAnimationToMixer(m, play, restart = false) {
@@ -190,7 +187,6 @@ loader.load(
   }
 );
 
-// 3D Buttons
 btn3dPlay.addEventListener('click', () => toggleAnimation());
 
 btn3dNext.addEventListener('click', () => {
@@ -206,7 +202,6 @@ btn3dReset.addEventListener('click', () => {
   controls.update();
 });
 
-// Raycast tap/click on ball in 3D preview
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
@@ -229,7 +224,6 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 
-// AR Play/Pause Button (works on both Android & iOS in AR)
 ['click', 'pointerup'].forEach((evtName) => {
   arAnimBtn.addEventListener(evtName, (e) => {
     e.stopPropagation();
@@ -238,21 +232,40 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
   });
 });
 
-// 8th Wall SLAM + Three.js Pipeline Integration
 let xrStarted = false;
 let xrSceneRef = null;
+
+async function checkRearCameraAccess() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return { ok: false, reason: 'Camera API support ledu.' };
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
+    stream.getTracks().forEach((track) => track.stop());
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err?.name === 'NotAllowedError'
+        ? 'Camera permission deny ayyindhi. Browser settings lo Allow cheyyi.'
+        : `Camera error: ${err?.message || err?.name || 'unavailable'}`
+    };
+  }
+}
 
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
-    onStart: ({ canvas, GLctx }) => {
+    onStart: ({ canvas }) => {
       const { scene, camera } = window.XR8.Threejs.xrScene();
       xrSceneRef = { scene, camera, canvas };
 
       addLights(scene);
 
       if (loadedGltf && loadedGltf.scene) {
-        // Clone scene for AR so preview scene stays clean
         arModel = loadedGltf.scene.clone(true);
         arModel.scale.setScalar(0.35);
         arModel.position.set(0, 0, -1.5);
@@ -261,7 +274,6 @@ function buildBallScenePipelineModule() {
         setPlayingState(false, true);
       }
 
-      // Tap on ball in AR screen to play/pause animation
       const onArPointerDown = (e) => {
         if (!isInAR || !arModel || !xrSceneRef) return;
         const hit = hitTestObjectAtScreenPoint(
@@ -286,6 +298,10 @@ function buildBallScenePipelineModule() {
         const dt = Math.min(clock.getDelta(), 0.1);
         arMixer.update(dt);
       }
+    },
+    onException: (err) => {
+      console.error('XR8 exception:', err);
+      showToast(`XR8 error: ${err?.message || 'camera failed'}`);
     },
     onDetach: () => {
       if (buildBallScenePipelineModule._cleanup) {
@@ -314,9 +330,15 @@ function exitARUI() {
   syncUI();
 }
 
-startArBtn.addEventListener('click', () => {
-  if (!window.XR8 || !window.XR8.Threejs || !window.XR8.XrController) {
-    showToast('8th Wall XR8 engine load avvaledhu. ./xr/xr.js add cheyyi mama.');
+startArBtn.addEventListener('click', async () => {
+  if (window.__xrScriptError || !window.XR8 || !window.XR8.Threejs || !window.XR8.XrController) {
+    showToast('XR8 engine load avvaledhu. ./xr.js and files check cheyyi.');
+    return;
+  }
+
+  const camCheck = await checkRearCameraAccess();
+  if (!camCheck.ok) {
+    showToast(camCheck.reason);
     return;
   }
 
@@ -324,17 +346,7 @@ startArBtn.addEventListener('click', () => {
 
   if (!xrStarted) {
     xrStarted = true;
-    // Hide 3D preview canvas while XR8 takes over camera feed
     previewRenderer.domElement.style.display = 'none';
-
-    window.XR8.addCameraPipelineModules([
-      window.XR8.GlTextureRenderer.pipelineModule(),
-      window.XR8.Threejs.pipelineModule(),
-      window.XR8.XrController.pipelineModule(),
-      buildBallScenePipelineModule()
-    ]);
-
-    window.XR8.XrController.configure({ enableWorldPoints: false });
 
     const xrCanvas = document.createElement('canvas');
     xrCanvas.id = 'xr-camera-canvas';
@@ -343,10 +355,28 @@ startArBtn.addEventListener('click', () => {
     xrCanvas.style.display = 'block';
     container.appendChild(xrCanvas);
 
-    window.XR8.run({
-      canvas: xrCanvas,
-      allowedDevices: window.XR8.XrConfig.device().ANY
-    });
+    try {
+      window.XR8.addCameraPipelineModules([
+        window.XR8.GlTextureRenderer.pipelineModule(),
+        window.XR8.Threejs.pipelineModule(),
+        window.XR8.XrController.pipelineModule(),
+        buildBallScenePipelineModule()
+      ]);
+
+      window.XR8.XrController.configure({ enableWorldPoints: false });
+
+      window.XR8.run({
+        canvas: xrCanvas,
+        allowedDevices: window.XR8.XrConfig.device().ANY
+      });
+    } catch (err) {
+      console.error('XR8.run failed:', err);
+      xrStarted = false;
+      xrCanvas.remove();
+      previewRenderer.domElement.style.display = 'block';
+      exitARUI();
+      showToast(`AR start error: ${err?.message || 'failed'}`);
+    }
   }
 });
 
@@ -372,7 +402,6 @@ window.addEventListener('resize', () => {
   previewRenderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// 3D Preview Loop
 function animatePreview() {
   requestAnimationFrame(animatePreview);
   const delta = Math.min(clock.getDelta(), 0.1);
