@@ -1,6 +1,8 @@
-const THREE = window.THREE;
-const OrbitControls = THREE && THREE.OrbitControls;
-const GLTFLoader = THREE && THREE.GLTFLoader;
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js/+esm';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js/+esm';
+
+window.THREE = THREE;
 
 const container = document.getElementById('canvas-container');
 const modeBadge = document.getElementById('mode-badge');
@@ -26,11 +28,6 @@ function showToast(msg) {
   showToast._t = setTimeout(() => {
     toastEl.style.display = 'none';
   }, 4000);
-}
-
-if (!THREE || !OrbitControls || !GLTFLoader) {
-  showToast('Three.js scripts load avvaledhu. index.html check cheyyi.');
-  throw new Error('Missing global THREE / OrbitControls / GLTFLoader');
 }
 
 const previewScene = new THREE.Scene();
