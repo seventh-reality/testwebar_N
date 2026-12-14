@@ -46,7 +46,7 @@
     }
 
     .badge {
-      background: rgba(15, 23, 42, 0.72);
+      background: rgba(15, 23, 42, 0.75);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 8px 14px;
@@ -54,7 +54,6 @@
       font-size: 12px;
       font-weight: 600;
       letter-spacing: 0.3px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     }
 
     /* 3D Mode Bottom Controls */
@@ -72,6 +71,10 @@
       z-index: 20;
     }
 
+    .mode-3d-ui.hidden {
+      display: none !important;
+    }
+
     .extra-3d-buttons {
       display: flex;
       flex-wrap: wrap;
@@ -82,7 +85,7 @@
     button.ui-btn {
       appearance: none;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(15, 23, 42, 0.82);
+      background: rgba(15, 23, 42, 0.85);
       backdrop-filter: blur(12px);
       color: #ffffff;
       padding: 10px 14px;
@@ -90,17 +93,6 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
-    }
-
-    button.ui-btn:hover {
-      background: rgba(30, 41, 59, 0.96);
-      border-color: rgba(255, 255, 255, 0.35);
-      transform: translateY(-1px);
-    }
-
-    button.ui-btn:active {
-      transform: scale(0.97);
     }
 
     button.ui-btn.active {
@@ -114,7 +106,7 @@
       border: none;
       background: linear-gradient(135deg, #2563eb, #06b6d4);
       color: #ffffff;
-      padding: 13px 24px;
+      padding: 14px 26px;
       border-radius: 14px;
       font-size: 15px;
       font-weight: 700;
@@ -124,72 +116,42 @@
       justify-content: center;
       gap: 8px;
       box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45);
-      transition: transform 0.15s ease, box-shadow 0.2s ease;
     }
 
-    button#ar-button:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 16px 32px rgba(6, 182, 212, 0.45);
-    }
-
-    button#ar-button:active {
-      transform: scale(0.97);
-    }
-
-    /* AR Overlay UI (Shown ONLY when AR session starts) */
+    /* AR Overlay UI (Controlled cleanly via JS when AR starts) */
     #ar-overlay {
       display: none;
       position: fixed;
       inset: 0;
       pointer-events: none;
-      z-index: 30;
+      z-index: 9999;
     }
 
-    model-viewer[ar-status="session-started"] ~ #ar-overlay {
-      display: block;
+    #ar-overlay.active-ar {
+      display: block !important;
     }
 
-    /* Hide 3D controls while in AR session */
-    model-viewer[ar-status="session-started"] ~ .mode-3d-ui {
-      display: none;
-    }
-
-    /* "Touch the ball" prompt text */
     .ar-prompt-box {
       position: fixed;
-      top: 76px;
+      top: 78px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       padding: 10px 20px;
       border-radius: 999px;
       font-size: 15px;
       font-weight: 700;
       color: #ffffff;
-      letter-spacing: 0.4px;
       text-align: center;
       white-space: nowrap;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
-      animation: pulseText 2s infinite ease-in-out;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
     }
 
-    @keyframes pulseText {
-      0%, 100% {
-        transform: translateX(-50%) scale(1);
-        opacity: 0.95;
-      }
-      50% {
-        transform: translateX(-50%) scale(1.03);
-        opacity: 1;
-      }
-    }
-
-    /* Bottom-center AR Action Button (Below View in AR position) */
     .ar-bottom-center {
       position: fixed;
-      bottom: 32px;
+      bottom: 36px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -197,36 +159,27 @@
       align-items: center;
       gap: 10px;
       pointer-events: auto;
+      z-index: 10000;
     }
 
     button#ar-play-btn {
       appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.35);
       background: linear-gradient(135deg, #2563eb, #06b6d4);
       color: #ffffff;
-      padding: 14px 28px;
+      padding: 15px 28px;
       border-radius: 999px;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 12px 30px rgba(6, 182, 212, 0.45);
-      transition: transform 0.15s ease, background 0.2s ease;
+      box-shadow: 0 12px 30px rgba(6, 182, 212, 0.5);
       display: inline-flex;
       align-items: center;
       gap: 8px;
     }
 
-    button#ar-play-btn:hover {
-      transform: translateY(-2px);
-    }
-
-    button#ar-play-btn:active {
-      transform: scale(0.96);
-    }
-
     button#ar-play-btn.playing {
       background: linear-gradient(135deg, #059669, #10b981);
-      box-shadow: 0 12px 30px rgba(16, 185, 129, 0.45);
     }
 
     #status-msg {
@@ -240,7 +193,7 @@
       border-radius: 10px;
       font-size: 13px;
       display: none;
-      z-index: 40;
+      z-index: 10001;
     }
   </style>
 </head>
@@ -248,27 +201,26 @@
 
   <div class="top-bar">
     <div class="badge">Ball 3D / WebAR</div>
-    <div class="badge" id="anim-label">Anim: Auto</div>
+    <div class="badge" id="anim-label">Anim: Ready</div>
   </div>
 
   <div id="status-msg"></div>
 
-  <!-- 3D & WebXR Viewer -->
+  <!-- WebXR first so DOM Overlay works on Android Chrome -->
   <model-viewer
     id="viewer"
     src="./assets/ball.glb"
     ios-src="./assets/ball.usdz"
     alt="Animated 3D Ball"
     ar
-    ar-modes="webxr scene-viewer quick-look"
+    ar-modes="webxr quick-look"
     ar-scale="auto"
     camera-controls
-    touch-action="pan-y"
+    touch-action="none"
     animation-loop
     shadow-intensity="1"
     environment-image="neutral"
   >
-    <!-- View in AR Button -->
     <button slot="ar-button" id="ar-button">
       📱 View in AR
     </button>
@@ -277,16 +229,16 @@
   <!-- 3D Mode UI -->
   <div class="mode-3d-ui" id="mode-3d-ui">
     <div class="extra-3d-buttons">
-      <button class="ui-btn" id="toggle-anim-3d-btn">▶ Play Anim</button>
-      <button class="ui-btn" id="next-anim-3d-btn">⏭ Next Anim</button>
-      <button class="ui-btn" id="reset-cam-btn">🎯 Reset View</button>
+      <button class="ui-btn" id="toggle-anim-3d-btn" type="button">▶ Play Anim</button>
+      <button class="ui-btn" id="next-anim-3d-btn" type="button">⏭ Next Anim</button>
+      <button class="ui-btn" id="reset-cam-btn" type="button">🎯 Reset View</button>
     </div>
   </div>
 
   <!-- AR Session DOM Overlay UI -->
   <div id="ar-overlay">
     <div class="ar-prompt-box" id="ar-prompt-text">
-      👆 Touch the ball
+      👆 Click the button or touch the ball
     </div>
 
     <div class="ar-bottom-center">
@@ -298,6 +250,8 @@
 
   <script>
     const viewer = document.getElementById('viewer');
+    const mode3dUi = document.getElementById('mode-3d-ui');
+    const arOverlay = document.getElementById('ar-overlay');
     const toggleAnim3dBtn = document.getElementById('toggle-anim-3d-btn');
     const nextAnim3dBtn = document.getElementById('next-anim-3d-btn');
     const resetCamBtn = document.getElementById('reset-cam-btn');
@@ -310,6 +264,7 @@
     let animations = [];
     let currentAnimIndex = 0;
     let isInAR = false;
+    let lastTapTime = 0;
 
     function syncUIState() {
       if (isPlaying) {
@@ -322,7 +277,7 @@
       } else {
         arPlayBtn.textContent = '▶ Play Ball Animation';
         arPlayBtn.classList.remove('playing');
-        arPromptText.textContent = '👆 Touch the ball';
+        arPromptText.textContent = '👆 Click the button or touch the ball';
 
         toggleAnim3dBtn.textContent = '▶ Play Anim';
         toggleAnim3dBtn.classList.remove('active');
@@ -348,6 +303,13 @@
     }
 
     function toggleBallAnimation() {
+      // Guard against duplicate pointer + click firing within 250ms
+      const now = Date.now();
+      if (now - lastTapTime < 250) return;
+      lastTapTime = now;
+
+      if (!animations.length) return;
+
       if (isPlaying) {
         pauseBallAnimation();
       } else {
@@ -362,40 +324,43 @@
         viewer.animationName = animations[0];
         animLabel.textContent = `Anim: ${animations[0]}`;
       } else {
-        animLabel.textContent = 'Anim: None found';
-        toggleAnim3dBtn.disabled = true;
-        nextAnim3dBtn.disabled = true;
-        arPlayBtn.disabled = true;
+        animLabel.textContent = 'Anim: No anim in GLB';
         arPromptText.textContent = 'No animation found in ball.glb';
       }
 
-      // Start paused in 3D view; play on touch/button in AR
       viewer.pause();
       isPlaying = false;
       syncUIState();
     });
 
-    // Touching/clicking the model in 3D or AR toggles animation
+    // Touching / clicking model in 3D or AR
     viewer.addEventListener('click', () => {
-      if (!animations.length) return;
       toggleBallAnimation();
     });
 
-    // Button click inside AR overlay
-    arPlayBtn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (!animations.length) return;
+    viewer.addEventListener('pointerup', (e) => {
+      if (isInAR && e.target === viewer) {
+        toggleBallAnimation();
+      }
+    });
+
+    // AR Play button click & touch
+    arPlayBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       toggleBallAnimation();
     });
 
-    // Prevent WebXR select trigger from firing twice when clicking AR button
-    arPlayBtn.addEventListener('beforexrselect', (event) => {
-      event.preventDefault();
+    arPlayBtn.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      toggleBallAnimation();
     });
 
-    // 3D mode buttons
+    arPlayBtn.addEventListener('beforexrselect', (e) => {
+      e.preventDefault();
+    });
+
+    // 3D mode controls
     toggleAnim3dBtn.addEventListener('click', () => {
-      if (!animations.length) return;
       toggleBallAnimation();
     });
 
@@ -413,19 +378,31 @@
       viewer.fieldOfView = 'auto';
     });
 
-    // Track AR session state
+    // Toggle AR overlay cleanly
+    function enterAROverlay() {
+      isInAR = true;
+      arOverlay.classList.add('active-ar');
+      mode3dUi.classList.add('hidden');
+      pauseBallAnimation();
+      arPromptText.textContent = animations.length
+        ? '👆 Click the button or touch the ball'
+        : 'No animation found in ball.glb';
+    }
+
+    function exitAROverlay() {
+      isInAR = false;
+      arOverlay.classList.remove('active-ar');
+      mode3dUi.classList.remove('hidden');
+    }
+
     viewer.addEventListener('ar-status', (event) => {
       const status = event.detail.status;
-
       if (status === 'session-started') {
-        isInAR = true;
-        // Reset state when entering AR so user sees "Touch the ball" & Play button
-        pauseBallAnimation();
-        arPromptText.textContent = '👆 Touch the ball';
+        enterAROverlay();
       } else if (status === 'not-presenting') {
-        isInAR = false;
+        exitAROverlay();
       } else if (status === 'failed') {
-        isInAR = false;
+        exitAROverlay();
         statusMsg.textContent = 'AR failed or is not supported on this device/browser.';
         statusMsg.style.display = 'block';
         setTimeout(() => {
