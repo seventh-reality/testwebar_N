@@ -2,7 +2,6 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js/+esm';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js/+esm';
 
-const xrRoot = document.getElementById('xr-root');
 const container = document.getElementById('canvas-container');
 const modeBadge = document.getElementById('mode-badge');
 const animBadge = document.getElementById('anim-badge');
@@ -13,7 +12,6 @@ const btn3dPlay = document.getElementById('btn-3d-play');
 const btn3dNext = document.getElementById('btn-3d-next');
 const btn3dReset = document.getElementById('btn-3d-reset');
 const startArBtn = document.getElementById('start-ar-btn');
-const iosArLink = document.getElementById('ios-ar-link');
 
 const arOverlay = document.getElementById('ar-overlay');
 const arInstruction = document.getElementById('ar-instruction');
@@ -30,169 +28,132 @@ function showToast(msg) {
   }, 3600);
 }
 
-// iOS AR Quick Look setup + banner tap listener
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-if (isIOS && iosArLink) {
-  if (startArBtn) startArBtn.style.display = 'none';
-  iosArLink.style.display = 'inline-flex';
-
-  const quickLookHref =
-    './assets/ball.usdz' +
-    '#callToAction=' + encodeURIComponent('Toggle Animation') +
-    '&checkoutTitle=' + encodeURIComponent('3D Ball WebAR') +
-    '&checkoutSubtitle=' + encodeURIComponent('Tap banner for action');
-
-  iosArLink.setAttribute('href', quickLookHref);
-
-  iosArLink.addEventListener('message', (event) => {
-    if (event.data === '_apple_ar_quicklook_button_tapped') {
-      toggleAnimation();
-      showToast('AR Quick Look banner tapped!');
-    }
-  });
-}
-
-// Scene, Camera, Renderer
-const scene = new THREE.Scene();
-
-const camera = new THREE.PerspectiveCamera(
+// 3D Preview Scene (used before starting AR)
+const previewScene = new THREE.Scene();
+const previewCamera = new THREE.PerspectiveCamera(
   60,
   window.innerWidth / window.innerHeight,
   0.01,
   40
 );
-camera.position.set(0, 1.1, 2.4);
+previewCamera.position.set(0, 1.1, 2.4);
 
-const renderer = new THREE.WebGLRenderer({
+const previewRenderer = new THREE.WebGLRenderer({
   antialias: true,
-  alpha: true,
-  powerPreference: 'high-performance'
+  alpha: true
 });
-renderer.setClearColor(0x000000, 0);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.xr.enabled = true;
-renderer.xr.setReferenceSpaceType('local-floor');
-container.appendChild(renderer.domElement);
+previewRenderer.setClearColor(0x000000, 0);
+previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+previewRenderer.setSize(window.innerWidth, window.innerHeight);
+previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(previewRenderer.domElement);
 
-// 3D Orbit Controls
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = new OrbitControls(previewCamera, previewRenderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.target.set(0, 0.4, 0);
 
-// Lighting
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
-hemiLight.position.set(0, 4, 0);
-scene.add(hemiLight);
+function addLights(targetScene) {
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
+  hemi.position.set(0, 4, 0);
+  targetScene.add(hemi);
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
-dirLight.position.set(2, 5, 3);
-scene.add(dirLight);
+  const dir = new THREE.DirectionalLight(0xffffff, 2.0);
+  dir.position.set(2, 5, 3);
+  targetScene.add(dir);
+}
+addLights(previewScene);
 
-// Surface Tracking (Hit-Test) Reticle
-const reticleGeo = new THREE.RingGeometry(0.11, 0.14, 32).rotateX(-Math.PI / 2);
-const reticleMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide });
-const reticle = new THREE.Mesh(reticleGeo, reticleMat);
-reticle.matrixAutoUpdate = false;
-reticle.visible = false;
-scene.add(reticle);
-
-// Model & Animation State
-let model = null;
-let mixer = null;
-let actions = [];
-let currentActionIndex = 0;
+// Shared GLB Model & Animation Controller
+let loadedGltf = null;
+let previewModel = null;
+let arModel = null;
+let previewMixer = null;
+let arMixer = null;
+let clipNames = [];
+let currentAnimIndex = 0;
 let isPlaying = false;
-let ballPlacedInAR = false;
+let isInAR = false;
 let lastToggleTime = 0;
 const clock = new THREE.Clock();
 
-function fitModelFor3D() {
-  if (!model) return;
-  model.visible = true;
-  model.quaternion.identity();
-  model.scale.setScalar(1);
-  model.position.set(0, 0, 0);
+function fitModelOnGround(obj, targetScaleSize = 0.65) {
+  if (!obj) return;
+  obj.quaternion.identity();
+  obj.scale.setScalar(1);
+  obj.position.set(0, 0, 0);
 
-  const box = new THREE.Box3().setFromObject(model);
+  const box = new THREE.Box3().setFromObject(obj);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
   box.getCenter(center);
 
   const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  const s = 0.65 / maxDim;
-  model.scale.setScalar(s);
-  model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+  const s = targetScaleSize / maxDim;
+  obj.scale.setScalar(s);
+  obj.position.set(-center.x * s, -box.min.y * s, -center.z * s);
 }
 
-function syncAnimUI() {
-  if (!actions.length) {
-    if (animBadge) animBadge.textContent = 'Anim: None in GLB';
-    if (arAnimBtn) arAnimBtn.textContent = 'No Animation';
-    if (btn3dPlay) btn3dPlay.textContent = 'No Anim';
+function createMixerForModel(obj) {
+  if (!obj || !loadedGltf || !loadedGltf.animations || !loadedGltf.animations.length) {
+    return null;
+  }
+  const m = new THREE.AnimationMixer(obj);
+  return m;
+}
+
+function applyAnimationToMixer(m, play, restart = false) {
+  if (!m || !loadedGltf || !loadedGltf.animations || !loadedGltf.animations.length) return;
+  m.stopAllAction();
+  const clip = loadedGltf.animations[currentAnimIndex];
+  const action = m.clipAction(clip);
+  action.enabled = true;
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  if (restart) action.reset();
+  if (play) {
+    action.paused = false;
+    action.play();
+  } else {
+    action.paused = true;
+  }
+}
+
+function syncUI() {
+  if (!clipNames.length) {
+    animBadge.textContent = 'Anim: None in GLB';
+    arAnimBtn.textContent = 'No Animation';
+    btn3dPlay.textContent = 'No Anim';
     return;
   }
 
-  const clipName = actions[currentActionIndex].getClip().name || `Anim ${currentActionIndex + 1}`;
-  if (animBadge) animBadge.textContent = `Anim: ${clipName}`;
+  animBadge.textContent = `Anim: ${clipNames[currentAnimIndex]}`;
 
   if (isPlaying) {
-    if (btn3dPlay) {
-      btn3dPlay.textContent = '⏸ Pause Anim';
-      btn3dPlay.classList.add('active');
-    }
-    if (arAnimBtn) {
-      arAnimBtn.textContent = '⏸ Pause Animation';
-      arAnimBtn.classList.add('playing');
-    }
-    if (renderer.xr.isPresenting && ballPlacedInAR && arInstruction) {
+    btn3dPlay.textContent = '⏸ Pause Anim';
+    btn3dPlay.classList.add('active');
+    arAnimBtn.textContent = '⏸ Pause Animation';
+    arAnimBtn.classList.add('playing');
+    if (isInAR) {
       arInstruction.textContent = '✨ Ball animating! Tap ball or button';
     }
   } else {
-    if (btn3dPlay) {
-      btn3dPlay.textContent = '▶ Play Anim';
-      btn3dPlay.classList.remove('active');
-    }
-    if (arAnimBtn) {
-      arAnimBtn.textContent = '▶ Play Animation';
-      arAnimBtn.classList.remove('playing');
-    }
-    if (renderer.xr.isPresenting && ballPlacedInAR && arInstruction) {
+    btn3dPlay.textContent = '▶ Play Anim';
+    btn3dPlay.classList.remove('active');
+    arAnimBtn.textContent = '▶ Play Animation';
+    arAnimBtn.classList.remove('playing');
+    if (isInAR) {
       arInstruction.textContent = '👆 Click the button or touch the ball';
     }
   }
 }
 
-function setAnimationState(play, restart = false) {
-  if (!actions.length || !mixer) return;
-
-  actions.forEach((act, idx) => {
-    if (idx !== currentActionIndex) {
-      act.stop();
-    }
-  });
-
-  const activeAction = actions[currentActionIndex];
-  activeAction.enabled = true;
-  activeAction.setLoop(THREE.LoopRepeat, Infinity);
-
-  if (restart) {
-    activeAction.reset();
-  }
-
-  if (play) {
-    activeAction.paused = false;
-    activeAction.play();
-    isPlaying = true;
-  } else {
-    activeAction.paused = true;
-    isPlaying = false;
-  }
-
-  syncAnimUI();
+function setPlayingState(play, restart = false) {
+  if (!clipNames.length) return;
+  isPlaying = play;
+  if (previewMixer) applyAnimationToMixer(previewMixer, isPlaying, restart);
+  if (arMixer) applyAnimationToMixer(arMixer, isPlaying, restart);
+  syncUI();
 }
 
 function toggleAnimation() {
@@ -200,30 +161,27 @@ function toggleAnimation() {
   if (now - lastToggleTime < 200) return;
   lastToggleTime = now;
 
-  if (!actions.length) {
+  if (!clipNames.length) {
     showToast('ball.glb lo animation ledu');
     return;
   }
-  setAnimationState(!isPlaying, !isPlaying);
+  setPlayingState(!isPlaying, !isPlaying);
 }
 
-// Load ./assets/ball.glb
 const loader = new GLTFLoader();
 loader.load(
   './assets/ball.glb',
   (gltf) => {
-    model = gltf.scene;
-    scene.add(model);
-    fitModelFor3D();
+    loadedGltf = gltf;
+    clipNames = (gltf.animations || []).map((c, idx) => c.name || `Anim ${idx + 1}`);
 
-    if (gltf.animations && gltf.animations.length > 0) {
-      mixer = new THREE.AnimationMixer(model);
-      actions = gltf.animations.map((clip) => mixer.clipAction(clip));
-      currentActionIndex = 0;
-    }
+    previewModel = gltf.scene;
+    previewScene.add(previewModel);
+    fitModelOnGround(previewModel, 0.65);
 
-    setAnimationState(false, true);
-    syncAnimUI();
+    previewMixer = createMixerForModel(previewModel);
+    setPlayingState(false, true);
+    syncUI();
   },
   undefined,
   (err) => {
@@ -232,244 +190,198 @@ loader.load(
   }
 );
 
-// 3D Controls
-if (btn3dPlay) {
-  btn3dPlay.addEventListener('click', () => toggleAnimation());
-}
+// 3D Buttons
+btn3dPlay.addEventListener('click', () => toggleAnimation());
 
-if (btn3dNext) {
-  btn3dNext.addEventListener('click', () => {
-    if (!actions.length) return;
-    currentActionIndex = (currentActionIndex + 1) % actions.length;
-    setAnimationState(true, true);
-  });
-}
+btn3dNext.addEventListener('click', () => {
+  if (!clipNames.length) return;
+  currentAnimIndex = (currentAnimIndex + 1) % clipNames.length;
+  setPlayingState(true, true);
+});
 
-if (btn3dReset) {
-  btn3dReset.addEventListener('click', () => {
-    fitModelFor3D();
-    camera.position.set(0, 1.1, 2.4);
-    controls.target.set(0, 0.4, 0);
-    controls.update();
-  });
-}
+btn3dReset.addEventListener('click', () => {
+  fitModelOnGround(previewModel, 0.65);
+  previewCamera.position.set(0, 1.1, 2.4);
+  controls.target.set(0, 0.4, 0);
+  controls.update();
+});
 
-// Raycast tap/click on ball in 3D or WebXR AR
+// Raycast tap/click on ball in 3D preview
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
-function hitTestBallAtScreenPoint(clientX, clientY) {
-  if (!model || !model.visible) return false;
-  const rect = renderer.domElement.getBoundingClientRect();
+function hitTestObjectAtScreenPoint(targetObj, cam, clientX, clientY, domEl) {
+  if (!targetObj || !targetObj.visible || !cam || !domEl) return false;
+  const rect = domEl.getBoundingClientRect();
   if (!rect.width || !rect.height) return false;
 
   pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
-  let activeCam = camera;
-  if (renderer.xr.isPresenting) {
-    const xrCam = renderer.xr.getCamera();
-    activeCam = Array.isArray(xrCam.cameras) && xrCam.cameras.length > 0 ? xrCam.cameras[0] : xrCam;
-  }
-
-  raycaster.setFromCamera(pointer, activeCam);
-  return raycaster.intersectObject(model, true).length > 0;
+  raycaster.setFromCamera(pointer, cam);
+  return raycaster.intersectObject(targetObj, true).length > 0;
 }
 
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (!model) return;
+previewRenderer.domElement.addEventListener('pointerdown', (e) => {
+  if (isInAR) return;
+  if (hitTestObjectAtScreenPoint(previewModel, previewCamera, e.clientX, e.clientY, previewRenderer.domElement)) {
+    toggleAnimation();
+  }
+});
 
-  if (renderer.xr.isPresenting) {
-    if (ballPlacedInAR && hitTestBallAtScreenPoint(e.clientX, e.clientY)) {
-      toggleAnimation();
+// AR Play/Pause Button (works on both Android & iOS in AR)
+['click', 'pointerup'].forEach((evtName) => {
+  arAnimBtn.addEventListener(evtName, (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    toggleAnimation();
+  });
+});
+
+// 8th Wall SLAM + Three.js Pipeline Integration
+let xrStarted = false;
+let xrSceneRef = null;
+
+function buildBallScenePipelineModule() {
+  return {
+    name: 'ball-slam-module',
+    onStart: ({ canvas, GLctx }) => {
+      const { scene, camera } = window.XR8.Threejs.xrScene();
+      xrSceneRef = { scene, camera, canvas };
+
+      addLights(scene);
+
+      if (loadedGltf && loadedGltf.scene) {
+        // Clone scene for AR so preview scene stays clean
+        arModel = loadedGltf.scene.clone(true);
+        arModel.scale.setScalar(0.35);
+        arModel.position.set(0, 0, -1.5);
+        scene.add(arModel);
+        arMixer = createMixerForModel(arModel);
+        setPlayingState(false, true);
+      }
+
+      // Tap on ball in AR screen to play/pause animation
+      const onArPointerDown = (e) => {
+        if (!isInAR || !arModel || !xrSceneRef) return;
+        const hit = hitTestObjectAtScreenPoint(
+          arModel,
+          xrSceneRef.camera,
+          e.clientX,
+          e.clientY,
+          xrSceneRef.canvas
+        );
+        if (hit) {
+          toggleAnimation();
+        }
+      };
+
+      canvas.addEventListener('pointerdown', onArPointerDown);
+      buildBallScenePipelineModule._cleanup = () => {
+        canvas.removeEventListener('pointerdown', onArPointerDown);
+      };
+    },
+    onUpdate: () => {
+      if (arMixer && isInAR) {
+        const dt = Math.min(clock.getDelta(), 0.1);
+        arMixer.update(dt);
+      }
+    },
+    onDetach: () => {
+      if (buildBallScenePipelineModule._cleanup) {
+        buildBallScenePipelineModule._cleanup();
+      }
+      xrSceneRef = null;
     }
+  };
+}
+
+function enterARUI() {
+  isInAR = true;
+  ui3d.classList.add('hidden');
+  arOverlay.classList.add('active');
+  modeBadge.textContent = 'AR SLAM Mode';
+  setPlayingState(false, true);
+  syncUI();
+}
+
+function exitARUI() {
+  isInAR = false;
+  arOverlay.classList.remove('active');
+  ui3d.classList.remove('hidden');
+  modeBadge.textContent = '3D Mode';
+  setPlayingState(false, true);
+  syncUI();
+}
+
+startArBtn.addEventListener('click', () => {
+  if (!window.XR8 || !window.XR8.Threejs || !window.XR8.XrController) {
+    showToast('8th Wall XR8 engine load avvaledhu. ./xr/xr.js add cheyyi mama.');
     return;
   }
 
-  if (hitTestBallAtScreenPoint(e.clientX, e.clientY)) {
-    toggleAnimation();
-  }
-});
+  enterARUI();
 
-// AR Play/Pause Button inside DOM Overlay
-if (arAnimBtn) {
-  ['click', 'pointerup'].forEach((evtName) => {
-    arAnimBtn.addEventListener(evtName, (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      if (!ballPlacedInAR && reticle.visible && model) {
-        placeBallAtReticle();
-      }
-      toggleAnimation();
+  if (!xrStarted) {
+    xrStarted = true;
+    // Hide 3D preview canvas while XR8 takes over camera feed
+    previewRenderer.domElement.style.display = 'none';
+
+    window.XR8.addCameraPipelineModules([
+      window.XR8.GlTextureRenderer.pipelineModule(),
+      window.XR8.Threejs.pipelineModule(),
+      window.XR8.XrController.pipelineModule(),
+      buildBallScenePipelineModule()
+    ]);
+
+    window.XR8.XrController.configure({ enableWorldPoints: false });
+
+    const xrCanvas = document.createElement('canvas');
+    xrCanvas.id = 'xr-camera-canvas';
+    xrCanvas.style.width = '100%';
+    xrCanvas.style.height = '100%';
+    xrCanvas.style.display = 'block';
+    container.appendChild(xrCanvas);
+
+    window.XR8.run({
+      canvas: xrCanvas,
+      allowedDevices: window.XR8.XrConfig.device().ANY
     });
-  });
-
-  arAnimBtn.addEventListener('beforexrselect', (e) => {
-    e.preventDefault();
-  });
-}
-
-// WebXR Session & Surface Tracking
-let currentSession = null;
-let hitTestSource = null;
-let hitTestSourceRequested = false;
-
-function placeBallAtReticle() {
-  if (!model || !reticle.visible) return;
-  model.position.setFromMatrixPosition(reticle.matrix);
-  model.quaternion.setFromRotationMatrix(reticle.matrix);
-  model.scale.setScalar(0.35);
-  model.visible = true;
-  ballPlacedInAR = true;
-  reticle.visible = false;
-  if (arInstruction) {
-    arInstruction.textContent = '👆 Click the button or touch the ball';
-  }
-}
-
-const controller = renderer.xr.getController(0);
-controller.addEventListener('select', () => {
-  if (!renderer.xr.isPresenting || !model) return;
-
-  if (!ballPlacedInAR && reticle.visible) {
-    placeBallAtReticle();
-  } else if (ballPlacedInAR) {
-    toggleAnimation();
   }
 });
-scene.add(controller);
 
-function cleanupHitTest() {
-  if (hitTestSource && typeof hitTestSource.cancel === 'function') {
-    hitTestSource.cancel();
+exitArBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  try {
+    if (window.XR8 && typeof window.XR8.stop === 'function') {
+      window.XR8.stop();
+    }
+  } catch (err) {
+    console.warn(err);
   }
-  hitTestSource = null;
-  hitTestSourceRequested = false;
-}
+  const xrCanvas = document.getElementById('xr-camera-canvas');
+  if (xrCanvas) xrCanvas.remove();
+  previewRenderer.domElement.style.display = 'block';
+  xrStarted = false;
+  exitARUI();
+});
 
-if (startArBtn) {
-  startArBtn.addEventListener('click', async () => {
-    if (!navigator.xr) {
-      showToast('WebXR available kadhu. Android Chrome lo open cheyyi.');
-      return;
-    }
-
-    const supported = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
-    if (!supported) {
-      showToast('Ee device/browser lo WebXR immersive-ar support ledu.');
-      return;
-    }
-
-    try {
-      const sessionOptions = {
-        requiredFeatures: ['hit-test'],
-        optionalFeatures: ['dom-overlay', 'local-floor']
-      };
-      if (xrRoot) {
-        sessionOptions.domOverlay = { root: xrRoot };
-      }
-
-      const session = await navigator.xr.requestSession('immersive-ar', sessionOptions);
-
-      currentSession = session;
-      controls.enabled = false;
-      await renderer.xr.setSession(session);
-
-      document.documentElement.classList.add('xr-running');
-      if (ui3d) ui3d.classList.add('hidden');
-      if (arOverlay) arOverlay.classList.add('active');
-      if (modeBadge) modeBadge.textContent = 'AR Mode';
-
-      ballPlacedInAR = false;
-      cleanupHitTest();
-      reticle.visible = false;
-      if (model) {
-        model.visible = false;
-      }
-      setAnimationState(false, true);
-      if (arInstruction) {
-        arInstruction.textContent = '🔍 Move phone to scan floor, then tap';
-      }
-
-      session.addEventListener('end', () => {
-        currentSession = null;
-        cleanupHitTest();
-        reticle.visible = false;
-
-        document.documentElement.classList.remove('xr-running');
-        if (arOverlay) arOverlay.classList.remove('active');
-        if (ui3d) ui3d.classList.remove('hidden');
-        if (modeBadge) modeBadge.textContent = '3D Mode';
-        controls.enabled = true;
-
-        fitModelFor3D();
-        setAnimationState(false, true);
-      });
-    } catch (err) {
-      console.error('XR start error:', err);
-      controls.enabled = true;
-      document.documentElement.classList.remove('xr-running');
-      showToast(`AR start error: ${err?.message || 'failed'}`);
-    }
-  });
-}
-
-if (exitArBtn) {
-  exitArBtn.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (currentSession) {
-      await currentSession.end().catch(() => {});
-    }
-  });
-}
-
-// Responsive Resize
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  if (!renderer.xr.isPresenting) {
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  }
+  previewCamera.aspect = window.innerWidth / window.innerHeight;
+  previewCamera.updateProjectionMatrix();
+  previewRenderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Main Loop
-renderer.setAnimationLoop((timestamp, frame) => {
+// 3D Preview Loop
+function animatePreview() {
+  requestAnimationFrame(animatePreview);
   const delta = Math.min(clock.getDelta(), 0.1);
-  if (mixer) {
-    mixer.update(delta);
+  if (!isInAR && previewMixer) {
+    previewMixer.update(delta);
   }
-
-  if (renderer.xr.isPresenting && frame) {
-    const referenceSpace = renderer.xr.getReferenceSpace();
-    const session = renderer.xr.getSession();
-
-    if (!hitTestSourceRequested && session) {
-      hitTestSourceRequested = true;
-      session.requestReferenceSpace('viewer')
-        .then((viewerSpace) => session.requestHitTestSource({ space: viewerSpace }))
-        .then((source) => {
-          hitTestSource = source;
-        })
-        .catch((err) => {
-          console.warn('Hit-test setup warning:', err);
-        });
-    }
-
-    if (hitTestSource && !ballPlacedInAR && referenceSpace) {
-      const hitTestResults = frame.getHitTestResults(hitTestSource);
-      if (hitTestResults.length > 0) {
-        const pose = hitTestResults[0].getPose(referenceSpace);
-        if (pose) {
-          reticle.visible = true;
-          reticle.matrix.fromArray(pose.transform.matrix);
-        }
-      } else {
-        reticle.visible = false;
-      }
-    }
-  } else {
+  if (!isInAR) {
     controls.update();
+    previewRenderer.render(previewScene, previewCamera);
   }
-
-  renderer.render(scene, camera);
-});
+}
+animatePreview();
