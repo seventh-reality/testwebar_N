@@ -3,9 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Ball WebAR 3D Viewer</title>
-
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+  <title>Ball 3D & WebXR AR App</title>
 
   <style>
     * {
@@ -24,13 +22,14 @@
       color: #ffffff;
     }
 
-    model-viewer {
+    #canvas-container {
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
-      background-color: transparent;
-      --poster-color: transparent;
     }
 
+    /* Top Header */
     .top-bar {
       position: fixed;
       top: 16px;
@@ -44,7 +43,7 @@
     }
 
     .badge {
-      background: rgba(15, 23, 42, 0.75);
+      background: rgba(15, 23, 42, 0.78);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 8px 14px;
@@ -53,7 +52,8 @@
       font-weight: 600;
     }
 
-    .mode-3d-ui {
+    /* 3D Mode Bottom UI */
+    #ui-3d {
       position: fixed;
       bottom: 24px;
       left: 50%;
@@ -61,24 +61,24 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       width: calc(100% - 32px);
       max-width: 460px;
       z-index: 20;
     }
 
-    .mode-3d-ui.hidden {
+    #ui-3d.hidden {
       display: none !important;
     }
 
-    .extra-3d-buttons {
+    .row-3d {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
     }
 
-    button.ui-btn {
+    button.btn-3d {
       appearance: none;
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: rgba(15, 23, 42, 0.85);
@@ -91,13 +91,15 @@
       cursor: pointer;
     }
 
-    button.ui-btn.active {
+    button.btn-3d.active {
       background: #2563eb;
       border-color: #60a5fa;
     }
 
-    button#ar-button {
+    button#start-ar-btn,
+    a#ios-ar-link {
       appearance: none;
+      text-decoration: none;
       border: none;
       background: linear-gradient(135deg, #2563eb, #06b6d4);
       color: #ffffff;
@@ -108,10 +110,16 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 8px;
       box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45);
     }
 
+    a#ios-ar-link {
+      display: none;
+    }
+
+    /* AR DOM Overlay UI */
     #ar-overlay {
       display: none;
       position: fixed;
@@ -120,61 +128,74 @@
       z-index: 9999;
     }
 
-    #ar-overlay.active-ar {
+    #ar-overlay.active {
       display: block !important;
     }
 
-    .ar-prompt-box {
+    .ar-instruction {
       position: fixed;
-      top: 78px;
+      top: 76px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.86);
       backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       padding: 10px 20px;
       border-radius: 999px;
       font-size: 15px;
       font-weight: 700;
       color: #ffffff;
       white-space: nowrap;
+      text-align: center;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
     }
 
-    .ar-bottom-center {
+    .ar-bottom-bar {
       position: fixed;
       bottom: 36px;
       left: 50%;
       transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
       pointer-events: auto;
       z-index: 10000;
     }
 
-    button#ar-play-btn {
+    button#ar-anim-btn,
+    button#exit-ar-btn {
       appearance: none;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      border: 2px solid rgba(255, 255, 255, 0.3);
       color: #ffffff;
-      padding: 15px 28px;
+      padding: 14px 24px;
       border-radius: 999px;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 12px 30px rgba(6, 182, 212, 0.5);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
     }
 
-    button#ar-play-btn.playing {
+    button#ar-anim-btn {
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+    }
+
+    button#ar-anim-btn.playing {
       background: linear-gradient(135deg, #059669, #10b981);
     }
 
-    #status-msg {
+    button#exit-ar-btn {
+      background: rgba(220, 38, 38, 0.9);
+      padding: 14px 18px;
+    }
+
+    #toast {
       position: fixed;
-      top: 64px;
+      top: 62px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(220, 38, 38, 0.92);
-      color: #fff;
-      padding: 8px 14px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      padding: 8px 16px;
       border-radius: 10px;
       font-size: 13px;
       display: none;
@@ -185,52 +206,42 @@
 <body>
 
   <div class="top-bar">
-    <div class="badge">Ball 3D / WebAR</div>
-    <div class="badge" id="anim-label">Anim: Ready</div>
+    <div class="badge" id="mode-badge">3D Mode</div>
+    <div class="badge" id="anim-badge">Anim: Loading...</div>
   </div>
 
-  <div id="status-msg"></div>
+  <div id="toast"></div>
 
-  <model-viewer
-    id="viewer"
-    src="./assets/ball.glb"
-    ios-src="./assets/ball.usdz"
-    alt="Animated 3D Ball"
-    ar
-    ar-modes="webxr quick-look"
-    ar-scale="auto"
-    camera-controls
-    touch-action="none"
-    animation-loop
-    shadow-intensity="1"
-    environment-image="neutral"
-  >
-    <button slot="ar-button" id="ar-button">
-      📱 View in AR
-    </button>
-  </model-viewer>
+  <div id="canvas-container"></div>
 
-  <div class="mode-3d-ui" id="mode-3d-ui">
-    <div class="extra-3d-buttons">
-      <button class="ui-btn" id="toggle-anim-3d-btn" type="button">▶ Play Anim</button>
-      <button class="ui-btn" id="next-anim-3d-btn" type="button">⏭ Next Anim</button>
-      <button class="ui-btn" id="reset-cam-btn" type="button">🎯 Reset View</button>
+  <!-- 3D View Controls -->
+  <div id="ui-3d">
+    <div class="row-3d">
+      <button class="btn-3d" id="btn-3d-play" type="button">▶ Play Anim</button>
+      <button class="btn-3d" id="btn-3d-next" type="button">⏭ Next Anim</button>
+      <button class="btn-3d" id="btn-3d-reset" type="button">🎯 Reset View</button>
     </div>
+
+    <button id="start-ar-btn" type="button">📱 View in AR</button>
+    <a id="ios-ar-link" rel="ar" href="./assets/ball.usdz">
+      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" style="display:none;" />
+      📱 View in AR (iOS)
+    </a>
   </div>
 
+  <!-- AR Session DOM Overlay -->
   <div id="ar-overlay">
-    <div class="ar-prompt-box" id="ar-prompt-text">
-      👆 Click the button or touch the ball
+    <div class="ar-instruction" id="ar-instruction">
+      🔍 Scan floor & tap to place ball
     </div>
 
-    <div class="ar-bottom-center">
-      <button id="ar-play-btn" type="button">
-        ▶ Play Animation
-      </button>
+    <div class="ar-bottom-bar">
+      <button id="ar-anim-btn" type="button">▶ Play Animation</button>
+      <button id="exit-ar-btn" type="button">✕ Exit</button>
     </div>
   </div>
 
-  <!-- Local project JS file -->
-  <script src="./ar-controller.js"></script>
+  <!-- Local App Module -->
+  <script type="module" src="./main.js"></script>
 </body>
 </html>
