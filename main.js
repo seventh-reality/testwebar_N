@@ -2,6 +2,9 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js/+esm';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js/+esm';
 
+// Required for 8th Wall's XR8.Threejs pipeline module
+window.THREE = THREE;
+
 const container = document.getElementById('canvas-container');
 const modeBadge = document.getElementById('mode-badge');
 const animBadge = document.getElementById('anim-badge');
