@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebAR 3D Viewer</title>
+
+  <!-- Load Google model-viewer -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #1e293b, #090d16);
+      color: #ffffff;
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      background-color: transparent;
+      --poster-color: transparent;
+    }
+
+    /* Top bar */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .badge {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    /* Bottom UI Controls */
+    .ui-controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      width: calc(100% - 32px);
+      max-width: 640px;
+      z-index: 10;
+    }
+
+    button.ui-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      color: #ffffff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    button.ui-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(255, 255, 255, 0.35);
+      transform: translateY(-1px);
+    }
+
+    button.ui-btn:active {
+      transform: scale(0.97);
+    }
+
+    button.ui-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+    }
+
+    /* Custom "View in AR" button slot */
+    button#ar-button {
+      appearance: none;
+      border: none;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      color: #ffffff;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.45);
+      transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+
+    button#ar-button:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Hide AR button if device/browser does not support AR */
+    model-viewer:not([ar-status="session-started"]) button#ar-button[slot="ar-button"] {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #status-msg {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.9);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="badge">3D / WebAR Studio</div>
+    <div class="badge" id="anim-label">Anim: Auto</div>
+  </div>
+
+  <div id="status-msg"></div>
+
+  <!--
+    - Starts in 3D view automatically
+    - ar: enables AR mode
+    - ar-modes: prefers WebXR (surface tracking on Android), falls back to scene-viewer & quick-look (iOS)
+    - ar-scale="auto": allows scaling in AR
+    - autoplay: plays model animation automatically
+    - camera-controls: orbit, zoom, pan in 3D view
+  -->
+  <model-viewer
+    id="viewer"
+    src="./assets/model.glb"
+    ios-src="./assets/model.usdz"
+    alt="Animated 3D Model"
+    ar
+    ar-modes="webxr scene-viewer quick-look"
+    ar-scale="auto"
+    camera-controls
+    touch-action="pan-y"
+    autoplay
+    animation-loop
+    shadow-intensity="1"
+    environment-image="neutral"
+  >
+    <!-- Custom "View in AR" Button -->
+    <button slot="ar-button" id="ar-button">
+      📱 View in AR
+    </button>
+  </model-viewer>
+
+  <!-- UI Buttons for 3D & WebXR interaction -->
+  <div class="ui-controls" id="ui-controls">
+    <button class="ui-btn active" id="toggle-anim-btn">⏸ Pause Anim</button>
+    <button class="ui-btn" id="next-anim-btn">⏭ Next Anim</button>
+    <button class="ui-btn" id="reset-cam-btn">🎯 Reset View</button>
+  </div>
+
+  <script>
+    const viewer = document.getElementById('viewer');
+    const toggleAnimBtn = document.getElementById('toggle-anim-btn');
+    const nextAnimBtn = document.getElementById('next-anim-btn');
+    const resetCamBtn = document.getElementById('reset-cam-btn');
+    const animLabel = document.getElementById('anim-label');
+    const statusMsg = document.getElementById('status-msg');
+    const uiControls = document.getElementById('ui-controls');
+
+    let isPlaying = true;
+    let animations = [];
+    let currentAnimIndex = 0;
+
+    viewer.addEventListener('load', () => {
+      animations = viewer.availableAnimations || [];
+      if (animations.length > 0) {
+        currentAnimIndex = 0;
+        viewer.animationName = animations[0];
+        animLabel.textContent = `Anim: ${animations[0]}`;
+      } else {
+        animLabel.textContent = 'Anim: None found';
+        toggleAnimBtn.disabled = true;
+        nextAnimBtn.disabled = true;
+      }
+      viewer.play();
+    });
+
+    // Play / Pause animation
+    toggleAnimBtn.addEventListener('click', () => {
+      if (isPlaying) {
+        viewer.pause();
+        isPlaying = false;
+        toggleAnimBtn.textContent = '▶ Play Anim';
+        toggleAnimBtn.classList.remove('active');
+      } else {
+        viewer.play();
+        isPlaying = true;
+        toggleAnimBtn.textContent = '⏸ Pause Anim';
+        toggleAnimBtn.classList.add('active');
+      }
+    });
+
+    // Cycle through available animations in the GLB
+    nextAnimBtn.addEventListener('click', () => {
+      if (!animations.length) return;
+      currentAnimIndex = (currentAnimIndex + 1) % animations.length;
+      const nextName = animations[currentAnimIndex];
+      viewer.animationName = nextName;
+      animLabel.textContent = `Anim: ${nextName}`;
+      viewer.currentTime = 0;
+      viewer.play();
+      isPlaying = true;
+      toggleAnimBtn.textContent = '⏸ Pause Anim';
+      toggleAnimBtn.classList.add('active');
+    });
+
+    // Reset 3D camera orbit & zoom
+    resetCamBtn.addEventListener('click', () => {
+      viewer.cameraOrbit = 'auto auto auto';
+      viewer.fieldOfView = 'auto';
+    });
+
+    // Handle AR status changes
+    viewer.addEventListener('ar-status', (event) => {
+      const status = event.detail.status;
+      if (status === 'failed') {
+        statusMsg.textContent = 'AR failed or is not supported on this device/browser.';
+        statusMsg.style.display = 'block';
+        setTimeout(() => {
+          statusMsg.style.display = 'none';
+        }, 4000);
+      }
+    });
+  </script>
+</body>
+</html>
