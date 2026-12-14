@@ -5,11 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Ball 3D & 8th Wall SLAM WebAR</title>
 
+  <!-- 8th Wall Engine Binary with SLAM chunk -->
   <script
     src="./xr.js"
     data-preload-chunks="slam"
     onerror="window.__xrScriptError = true;"
   ></script>
+
+  <!-- Global Three.js (sets window.THREE for 8th Wall ThreeJS pipeline) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/js/loaders/GLTFLoader.js"></script>
 
   <style>
     * {
@@ -130,7 +136,6 @@
       box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45);
     }
 
-    /* Custom HTML UI in AR on BOTH Android & iOS browsers */
     #ar-overlay {
       display: none;
       position: fixed;
@@ -248,6 +253,7 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js"></script>
+  <!-- Cache-busting version query helps avoid stale mobile cache -->
+  <script type="module" src="./main.js?v=2"></script>
 </body>
 </html>
