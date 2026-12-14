@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebAR 3D Viewer</title>
+  <title>Ball WebAR 3D Viewer</title>
 
   <!-- Load Google model-viewer -->
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
@@ -118,7 +118,6 @@
       transform: translateY(-1px);
     }
 
-    /* Hide AR button if device/browser does not support AR */
     model-viewer:not([ar-status="session-started"]) button#ar-button[slot="ar-button"] {
       display: inline-flex;
       align-items: center;
@@ -143,25 +142,17 @@
 <body>
 
   <div class="top-bar">
-    <div class="badge">3D / WebAR Studio</div>
+    <div class="badge">Ball 3D / WebAR</div>
     <div class="badge" id="anim-label">Anim: Auto</div>
   </div>
 
   <div id="status-msg"></div>
 
-  <!--
-    - Starts in 3D view automatically
-    - ar: enables AR mode
-    - ar-modes: prefers WebXR (surface tracking on Android), falls back to scene-viewer & quick-look (iOS)
-    - ar-scale="auto": allows scaling in AR
-    - autoplay: plays model animation automatically
-    - camera-controls: orbit, zoom, pan in 3D view
-  -->
   <model-viewer
     id="viewer"
-    src="./assets/model.glb"
-    ios-src="./assets/model.usdz"
-    alt="Animated 3D Model"
+    src="./assets/ball.glb"
+    ios-src="./assets/ball.usdz"
+    alt="Animated 3D Ball"
     ar
     ar-modes="webxr scene-viewer quick-look"
     ar-scale="auto"
@@ -172,13 +163,11 @@
     shadow-intensity="1"
     environment-image="neutral"
   >
-    <!-- Custom "View in AR" Button -->
     <button slot="ar-button" id="ar-button">
       📱 View in AR
     </button>
   </model-viewer>
 
-  <!-- UI Buttons for 3D & WebXR interaction -->
   <div class="ui-controls" id="ui-controls">
     <button class="ui-btn active" id="toggle-anim-btn">⏸ Pause Anim</button>
     <button class="ui-btn" id="next-anim-btn">⏭ Next Anim</button>
@@ -192,7 +181,6 @@
     const resetCamBtn = document.getElementById('reset-cam-btn');
     const animLabel = document.getElementById('anim-label');
     const statusMsg = document.getElementById('status-msg');
-    const uiControls = document.getElementById('ui-controls');
 
     let isPlaying = true;
     let animations = [];
@@ -212,7 +200,6 @@
       viewer.play();
     });
 
-    // Play / Pause animation
     toggleAnimBtn.addEventListener('click', () => {
       if (isPlaying) {
         viewer.pause();
@@ -227,7 +214,6 @@
       }
     });
 
-    // Cycle through available animations in the GLB
     nextAnimBtn.addEventListener('click', () => {
       if (!animations.length) return;
       currentAnimIndex = (currentAnimIndex + 1) % animations.length;
@@ -241,13 +227,11 @@
       toggleAnimBtn.classList.add('active');
     });
 
-    // Reset 3D camera orbit & zoom
     resetCamBtn.addEventListener('click', () => {
       viewer.cameraOrbit = 'auto auto auto';
       viewer.fieldOfView = 'auto';
     });
 
-    // Handle AR status changes
     viewer.addEventListener('ar-status', (event) => {
       const status = event.detail.status;
       if (status === 'failed') {
