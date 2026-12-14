@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Ball WebAR 3D Viewer</title>
 
-  <!-- Load Google model-viewer -->
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
 
   <style>
@@ -32,7 +31,6 @@
       --poster-color: transparent;
     }
 
-    /* Top Header */
     .top-bar {
       position: fixed;
       top: 16px;
@@ -53,10 +51,8 @@
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.3px;
     }
 
-    /* 3D Mode Bottom Controls */
     .mode-3d-ui {
       position: fixed;
       bottom: 24px;
@@ -100,7 +96,6 @@
       border-color: #60a5fa;
     }
 
-    /* Custom "View in AR" Button */
     button#ar-button {
       appearance: none;
       border: none;
@@ -113,12 +108,10 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
       gap: 8px;
       box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45);
     }
 
-    /* AR Overlay UI (Controlled cleanly via JS when AR starts) */
     #ar-overlay {
       display: none;
       position: fixed;
@@ -144,7 +137,6 @@
       font-size: 15px;
       font-weight: 700;
       color: #ffffff;
-      text-align: center;
       white-space: nowrap;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
     }
@@ -154,10 +146,6 @@
       bottom: 36px;
       left: 50%;
       transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
       pointer-events: auto;
       z-index: 10000;
     }
@@ -173,9 +161,6 @@
       font-weight: 700;
       cursor: pointer;
       box-shadow: 0 12px 30px rgba(6, 182, 212, 0.5);
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
     }
 
     button#ar-play-btn.playing {
@@ -206,7 +191,6 @@
 
   <div id="status-msg"></div>
 
-  <!-- WebXR first so DOM Overlay works on Android Chrome -->
   <model-viewer
     id="viewer"
     src="./assets/ball.glb"
@@ -226,7 +210,6 @@
     </button>
   </model-viewer>
 
-  <!-- 3D Mode UI -->
   <div class="mode-3d-ui" id="mode-3d-ui">
     <div class="extra-3d-buttons">
       <button class="ui-btn" id="toggle-anim-3d-btn" type="button">▶ Play Anim</button>
@@ -235,7 +218,6 @@
     </div>
   </div>
 
-  <!-- AR Session DOM Overlay UI -->
   <div id="ar-overlay">
     <div class="ar-prompt-box" id="ar-prompt-text">
       👆 Click the button or touch the ball
@@ -243,173 +225,12 @@
 
     <div class="ar-bottom-center">
       <button id="ar-play-btn" type="button">
-        ▶ Play Ball Animation
+        ▶ Play Animation
       </button>
     </div>
   </div>
 
-  <script>
-    const viewer = document.getElementById('viewer');
-    const mode3dUi = document.getElementById('mode-3d-ui');
-    const arOverlay = document.getElementById('ar-overlay');
-    const toggleAnim3dBtn = document.getElementById('toggle-anim-3d-btn');
-    const nextAnim3dBtn = document.getElementById('next-anim-3d-btn');
-    const resetCamBtn = document.getElementById('reset-cam-btn');
-    const arPlayBtn = document.getElementById('ar-play-btn');
-    const arPromptText = document.getElementById('ar-prompt-text');
-    const animLabel = document.getElementById('anim-label');
-    const statusMsg = document.getElementById('status-msg');
-
-    let isPlaying = false;
-    let animations = [];
-    let currentAnimIndex = 0;
-    let isInAR = false;
-    let lastTapTime = 0;
-
-    function syncUIState() {
-      if (isPlaying) {
-        arPlayBtn.textContent = '⏸ Pause Ball Animation';
-        arPlayBtn.classList.add('playing');
-        arPromptText.textContent = '✨ Ball animating! Tap to pause';
-
-        toggleAnim3dBtn.textContent = '⏸ Pause Anim';
-        toggleAnim3dBtn.classList.add('active');
-      } else {
-        arPlayBtn.textContent = '▶ Play Ball Animation';
-        arPlayBtn.classList.remove('playing');
-        arPromptText.textContent = '👆 Click the button or touch the ball';
-
-        toggleAnim3dBtn.textContent = '▶ Play Anim';
-        toggleAnim3dBtn.classList.remove('active');
-      }
-    }
-
-    function playBallAnimation(restartFromStart = true) {
-      if (animations.length > 0 && !viewer.animationName) {
-        viewer.animationName = animations[currentAnimIndex];
-      }
-      if (restartFromStart) {
-        viewer.currentTime = 0;
-      }
-      viewer.play();
-      isPlaying = true;
-      syncUIState();
-    }
-
-    function pauseBallAnimation() {
-      viewer.pause();
-      isPlaying = false;
-      syncUIState();
-    }
-
-    function toggleBallAnimation() {
-      // Guard against duplicate pointer + click firing within 250ms
-      const now = Date.now();
-      if (now - lastTapTime < 250) return;
-      lastTapTime = now;
-
-      if (!animations.length) return;
-
-      if (isPlaying) {
-        pauseBallAnimation();
-      } else {
-        playBallAnimation(true);
-      }
-    }
-
-    viewer.addEventListener('load', () => {
-      animations = viewer.availableAnimations || [];
-      if (animations.length > 0) {
-        currentAnimIndex = 0;
-        viewer.animationName = animations[0];
-        animLabel.textContent = `Anim: ${animations[0]}`;
-      } else {
-        animLabel.textContent = 'Anim: No anim in GLB';
-        arPromptText.textContent = 'No animation found in ball.glb';
-      }
-
-      viewer.pause();
-      isPlaying = false;
-      syncUIState();
-    });
-
-    // Touching / clicking model in 3D or AR
-    viewer.addEventListener('click', () => {
-      toggleBallAnimation();
-    });
-
-    viewer.addEventListener('pointerup', (e) => {
-      if (isInAR && e.target === viewer) {
-        toggleBallAnimation();
-      }
-    });
-
-    // AR Play button click & touch
-    arPlayBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleBallAnimation();
-    });
-
-    arPlayBtn.addEventListener('pointerup', (e) => {
-      e.stopPropagation();
-      toggleBallAnimation();
-    });
-
-    arPlayBtn.addEventListener('beforexrselect', (e) => {
-      e.preventDefault();
-    });
-
-    // 3D mode controls
-    toggleAnim3dBtn.addEventListener('click', () => {
-      toggleBallAnimation();
-    });
-
-    nextAnim3dBtn.addEventListener('click', () => {
-      if (!animations.length) return;
-      currentAnimIndex = (currentAnimIndex + 1) % animations.length;
-      const nextName = animations[currentAnimIndex];
-      viewer.animationName = nextName;
-      animLabel.textContent = `Anim: ${nextName}`;
-      playBallAnimation(true);
-    });
-
-    resetCamBtn.addEventListener('click', () => {
-      viewer.cameraOrbit = 'auto auto auto';
-      viewer.fieldOfView = 'auto';
-    });
-
-    // Toggle AR overlay cleanly
-    function enterAROverlay() {
-      isInAR = true;
-      arOverlay.classList.add('active-ar');
-      mode3dUi.classList.add('hidden');
-      pauseBallAnimation();
-      arPromptText.textContent = animations.length
-        ? '👆 Click the button or touch the ball'
-        : 'No animation found in ball.glb';
-    }
-
-    function exitAROverlay() {
-      isInAR = false;
-      arOverlay.classList.remove('active-ar');
-      mode3dUi.classList.remove('hidden');
-    }
-
-    viewer.addEventListener('ar-status', (event) => {
-      const status = event.detail.status;
-      if (status === 'session-started') {
-        enterAROverlay();
-      } else if (status === 'not-presenting') {
-        exitAROverlay();
-      } else if (status === 'failed') {
-        exitAROverlay();
-        statusMsg.textContent = 'AR failed or is not supported on this device/browser.';
-        statusMsg.style.display = 'block';
-        setTimeout(() => {
-          statusMsg.style.display = 'none';
-        }, 4000);
-      }
-    });
-  </script>
+  <!-- Local project JS file -->
+  <script src="./ar-controller.js"></script>
 </body>
 </html>
