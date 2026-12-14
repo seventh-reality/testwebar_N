@@ -7,9 +7,13 @@
 
   <!--
     Place your 8th Wall Engine Binary script (with SLAM chunk) in your project,
-    e.g. ./xr/xr.js (downloaded from 8thwall.org / @8thwall/engine-binary)
+    e.g. ./xr/xr.js (downloaded from 8th Wall / @8thwall/engine-binary)
   -->
-  <script src="./xr/xr.js" data-preload-chunks="slam"></script>
+  <script
+    src="./xr/xr.js"
+    data-preload-chunks="slam"
+    onerror="window.__xrScriptError = true;"
+  ></script>
 
   <style>
     * {
