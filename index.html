@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Ball 3D & 8th Wall SLAM WebAR</title>
 
   <script
@@ -24,6 +24,10 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
       background: radial-gradient(circle at top, #1e293b, #090d16);
       color: #ffffff;
     }
@@ -33,6 +37,7 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      touch-action: none;
     }
 
     #canvas-container {
@@ -40,12 +45,14 @@
       inset: 0;
       width: 100%;
       height: 100%;
+      touch-action: none;
     }
 
     #canvas-container canvas {
       width: 100% !important;
       height: 100% !important;
       display: block;
+      touch-action: none;
     }
 
     .top-bar {
@@ -136,6 +143,7 @@
       position: fixed;
       inset: 0;
       pointer-events: none;
+      touch-action: none;
       background: transparent !important;
       z-index: 9999;
     }
@@ -329,6 +337,6 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js?v=7"></script>
+  <script type="module" src="./main.js?v=8"></script>
 </body>
 </html>
