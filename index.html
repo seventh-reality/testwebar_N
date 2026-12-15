@@ -161,6 +161,49 @@
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
     }
 
+    .ar-scale-bar {
+      position: fixed;
+      bottom: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 999px;
+      pointer-events: auto;
+      z-index: 10000;
+    }
+
+    .ar-scale-bar.visible {
+      display: flex;
+    }
+
+    .scale-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(30, 41, 59, 0.9);
+      color: #ffffff;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .scale-label {
+      font-size: 12px;
+      font-weight: 700;
+      min-width: 64px;
+      text-align: center;
+      color: #e2e8f0;
+    }
+
     .ar-bottom-bar {
       position: fixed;
       bottom: 36px;
@@ -240,6 +283,12 @@
         👆 Click the button or touch the ball
       </div>
 
+      <div class="ar-scale-bar" id="ar-scale-bar">
+        <button class="scale-btn" id="ar-scale-down" type="button">−</button>
+        <span class="scale-label" id="ar-scale-label">Size: 1.0x</span>
+        <button class="scale-btn" id="ar-scale-up" type="button">+</button>
+      </div>
+
       <div class="ar-bottom-bar">
         <button id="ar-anim-btn" type="button">▶ Play Animation</button>
         <button id="exit-ar-btn" type="button">✕ Exit</button>
@@ -247,6 +296,6 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js?v=4"></script>
+  <script type="module" src="./main.js?v=6"></script>
 </body>
 </html>
