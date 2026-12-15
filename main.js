@@ -1,8 +1,6 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
-import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js/+esm';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js/+esm';
-
-window.THREE = THREE;
+const THREE = window.THREE;
+const OrbitControls = THREE && THREE.OrbitControls;
+const GLTFLoader = THREE && THREE.GLTFLoader;
 
 const container = document.getElementById('canvas-container');
 const modeBadge = document.getElementById('mode-badge');
@@ -30,6 +28,27 @@ function showToast(msg) {
   }, 4000);
 }
 
+if (!THREE || !OrbitControls || !GLTFLoader) {
+  showToast('Three.js scripts load avvaledhu. index.html check cheyyi.');
+  throw new Error('Missing global THREE / OrbitControls / GLTFLoader');
+}
+
+function getSafeDpr() {
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+
+function syncRendererSize(renderer, camera, width, height) {
+  if (!renderer || !width || !height) return;
+  const dpr = getSafeDpr();
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(width, height, false);
+  if (camera && camera.isPerspectiveCamera) {
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+}
+
+// 3D Preview Scene (unchanged core behavior)
 const previewScene = new THREE.Scene();
 const previewCamera = new THREE.PerspectiveCamera(
   60,
@@ -41,12 +60,12 @@ previewCamera.position.set(0, 1.1, 2.4);
 
 const previewRenderer = new THREE.WebGLRenderer({
   antialias: true,
-  alpha: true
+  alpha: true,
+  powerPreference: 'high-performance'
 });
 previewRenderer.setClearColor(0x000000, 0);
-previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-previewRenderer.setSize(window.innerWidth, window.innerHeight);
 previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
+syncRendererSize(previewRenderer, previewCamera, window.innerWidth, window.innerHeight);
 container.appendChild(previewRenderer.domElement);
 
 const controls = new OrbitControls(previewCamera, previewRenderer.domElement);
@@ -65,6 +84,7 @@ function addLights(targetScene) {
 }
 addLights(previewScene);
 
+// Shared GLB Model & Animation Controller
 let loadedGltf = null;
 let previewModel = null;
 let arModel = null;
@@ -74,6 +94,7 @@ let clipNames = [];
 let currentAnimIndex = 0;
 let isPlaying = false;
 let isInAR = false;
+let isBallEnabledInAR = false;
 let lastToggleTime = 0;
 const clock = new THREE.Clock();
 
@@ -134,7 +155,9 @@ function syncUI() {
     arAnimBtn.textContent = '⏸ Pause Animation';
     arAnimBtn.classList.add('playing');
     if (isInAR) {
-      arInstruction.textContent = '✨ Ball animating! Tap ball or button';
+      arInstruction.textContent = isBallEnabledInAR
+        ? '✨ Ball animating! Tap ball or button'
+        : '🎯 Tap reticle on surface to enable ball';
     }
   } else {
     btn3dPlay.textContent = '▶ Play Anim';
@@ -142,7 +165,9 @@ function syncUI() {
     arAnimBtn.textContent = '▶ Play Animation';
     arAnimBtn.classList.remove('playing');
     if (isInAR) {
-      arInstruction.textContent = '👆 Click the button or touch the ball';
+      arInstruction.textContent = isBallEnabledInAR
+        ? '👆 Click the button or touch the ball'
+        : '🎯 Scan surface & tap reticle to enable ball';
     }
   }
 }
@@ -230,41 +255,153 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
   arAnimBtn.addEventListener(evtName, (e) => {
     e.stopPropagation();
     e.preventDefault();
+    if (!isBallEnabledInAR) {
+      showToast('Mundhu surface reticle meedha tap chesi ball enable cheyyi.');
+      return;
+    }
     toggleAnimation();
   });
 });
 
+// Surface Reticle helper for AR SLAM
+function createSurfaceReticle() {
+  const group = new THREE.Group();
+
+  const outerGeo = new THREE.RingGeometry(0.16, 0.2, 40);
+  outerGeo.rotateX(-Math.PI / 2);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.95
+  });
+  const outerRing = new THREE.Mesh(outerGeo, outerMat);
+  group.add(outerRing);
+
+  const innerGeo = new THREE.CircleGeometry(0.045, 28);
+  innerGeo.rotateX(-Math.PI / 2);
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.85
+  });
+  const innerDot = new THREE.Mesh(innerGeo, innerMat);
+  group.add(innerDot);
+
+  group.visible = true;
+  return { group, outerRing, innerDot };
+}
+
 let xrStarted = false;
 let xrSceneRef = null;
+let reticleObj = null;
+let currentReticlePos = new THREE.Vector3(0, -0.45, -1.4);
+
+function updateReticleFromSLAM(camera) {
+  if (!reticleObj || !camera) return;
+
+  // Try 8th Wall XrController hitTest at screen center (0.5, 0.5) if supported
+  let hitPlaced = false;
+  if (window.XR8 && window.XR8.XrController && typeof window.XR8.XrController.hitTest === 'function') {
+    try {
+      const hits = window.XR8.XrController.hitTest(0.5, 0.5, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE', 'FEATURE_POINT']);
+      if (hits && hits.length > 0 && hits[0].position) {
+        const p = hits[0].position;
+        currentReticlePos.set(p.x, p.y, p.z);
+        hitPlaced = true;
+      }
+    } catch (_) {
+      // Fallback below
+    }
+  }
+
+  if (!hitPlaced) {
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    forward.y = 0;
+    if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
+    forward.normalize();
+
+    currentReticlePos
+      .copy(camera.position)
+      .addScaledVector(forward, 1.35);
+    currentReticlePos.y = camera.position.y - 0.55;
+  }
+
+  reticleObj.group.position.lerp(currentReticlePos, 0.22);
+  const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.06;
+  reticleObj.outerRing.scale.setScalar(pulse);
+}
+
+function enableBallAtReticle(camera) {
+  if (!arModel) return;
+  arModel.position.copy(reticleObj ? reticleObj.group.position : currentReticlePos);
+  arModel.quaternion.identity();
+  arModel.scale.setScalar(0.35);
+
+  if (camera) {
+    const dx = camera.position.x - arModel.position.x;
+    const dz = camera.position.z - arModel.position.z;
+    arModel.rotation.y = Math.atan2(dx, dz);
+  }
+
+  arModel.visible = true;
+  isBallEnabledInAR = true;
+
+  if (reticleObj) {
+    reticleObj.group.visible = false;
+  }
+
+  setPlayingState(false, true);
+  syncUI();
+}
 
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
     onStart: ({ canvas }) => {
-      const { scene, camera } = window.XR8.Threejs.xrScene();
-      xrSceneRef = { scene, camera, canvas };
+      const { scene, camera, renderer } = window.XR8.Threejs.xrScene();
+      xrSceneRef = { scene, camera, renderer, canvas };
+
+      if (renderer) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        syncRendererSize(renderer, camera, window.innerWidth, window.innerHeight);
+      }
 
       addLights(scene);
+
+      reticleObj = createSurfaceReticle();
+      reticleObj.group.position.copy(currentReticlePos);
+      scene.add(reticleObj.group);
 
       if (loadedGltf && loadedGltf.scene) {
         arModel = loadedGltf.scene.clone(true);
         arModel.scale.setScalar(0.35);
-        arModel.position.set(0, 0, -1.5);
+        arModel.position.copy(currentReticlePos);
+        // Do NOT auto-enable ball until user taps reticle/surface
+        arModel.visible = false;
         scene.add(arModel);
         arMixer = createMixerForModel(arModel);
-        setPlayingState(false, true);
       }
 
+      isBallEnabledInAR = false;
+      setPlayingState(false, true);
+      syncUI();
+
       const onArPointerDown = (e) => {
-        if (!isInAR || !arModel || !xrSceneRef) return;
-        const hit = hitTestObjectAtScreenPoint(
-          arModel,
-          xrSceneRef.camera,
-          e.clientX,
-          e.clientY,
-          xrSceneRef.canvas
-        );
-        if (hit) {
+        if (!isInAR || !xrSceneRef) return;
+
+        // Step 1: Before ball is enabled, tapping reticle/surface enables & places the ball
+        if (!isBallEnabledInAR) {
+          enableBallAtReticle(xrSceneRef.camera);
+          return;
+        }
+
+        // Step 2: Once ball is enabled, tapping the ball toggles animation
+        if (
+          arModel &&
+          hitTestObjectAtScreenPoint(arModel, xrSceneRef.camera, e.clientX, e.clientY, xrSceneRef.canvas)
+        ) {
           toggleAnimation();
         }
       };
@@ -274,9 +411,22 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerdown', onArPointerDown);
       };
     },
+    onCanvasSizeChange: ({ canvasWidth, canvasHeight }) => {
+      if (xrSceneRef && xrSceneRef.renderer) {
+        const w = canvasWidth || window.innerWidth;
+        const h = canvasHeight || window.innerHeight;
+        syncRendererSize(xrSceneRef.renderer, xrSceneRef.camera, w, h);
+      }
+    },
     onUpdate: () => {
-      if (arMixer && isInAR) {
-        const dt = Math.min(clock.getDelta(), 0.1);
+      const dt = Math.min(clock.getDelta(), 0.1);
+      if (!isInAR) return;
+
+      if (!isBallEnabledInAR && xrSceneRef && xrSceneRef.camera) {
+        updateReticleFromSLAM(xrSceneRef.camera);
+      }
+
+      if (arMixer && isBallEnabledInAR) {
         arMixer.update(dt);
       }
     },
@@ -289,12 +439,17 @@ function buildBallScenePipelineModule() {
         buildBallScenePipelineModule._cleanup();
       }
       xrSceneRef = null;
+      reticleObj = null;
+      arModel = null;
+      arMixer = null;
+      isBallEnabledInAR = false;
     }
   };
 }
 
 function enterARUI() {
   isInAR = true;
+  isBallEnabledInAR = false;
   document.documentElement.style.background = 'transparent';
   document.body.style.background = 'transparent';
   ui3d.classList.add('hidden');
@@ -306,6 +461,7 @@ function enterARUI() {
 
 function exitARUI() {
   isInAR = false;
+  isBallEnabledInAR = false;
   document.documentElement.style.background = '';
   document.body.style.background = '';
   arOverlay.classList.remove('active');
@@ -379,9 +535,10 @@ exitArBtn.addEventListener('click', (e) => {
 });
 
 window.addEventListener('resize', () => {
-  previewCamera.aspect = window.innerWidth / window.innerHeight;
-  previewCamera.updateProjectionMatrix();
-  previewRenderer.setSize(window.innerWidth, window.innerHeight);
+  syncRendererSize(previewRenderer, previewCamera, window.innerWidth, window.innerHeight);
+  if (isInAR && xrSceneRef && xrSceneRef.renderer) {
+    syncRendererSize(xrSceneRef.renderer, xrSceneRef.camera, window.innerWidth, window.innerHeight);
+  }
 });
 
 function animatePreview() {
