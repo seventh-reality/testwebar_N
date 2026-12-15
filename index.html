@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
   <title>Ball 3D & 8th Wall SLAM WebAR</title>
 
   <script
@@ -23,6 +24,7 @@
     html, body {
       width: 100%;
       height: 100%;
+      min-height: 100%;
       overflow: hidden;
       touch-action: none;
       overscroll-behavior: none;
@@ -32,25 +34,21 @@
       color: #ffffff;
     }
 
-    #xr-root {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-
+    #xr-root,
     #canvas-container {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
+      height: 100dvh;
+      overflow: hidden;
       touch-action: none;
     }
 
-    #canvas-container canvas {
-      width: 100% !important;
-      height: 100% !important;
+    /* Do not apply a global width/height override to every canvas.
+       Three.js preview and XR8 camera canvas have different sizing owners. */
+
+    #canvas-container > canvas {
       display: block;
       touch-action: none;
     }
@@ -238,6 +236,7 @@
       gap: 8px;
       pointer-events: auto;
       z-index: 10000;
+      max-width: calc(100% - 16px);
     }
 
     button#ar-anim-btn,
@@ -293,6 +292,21 @@
       font-size: 13px;
       display: none;
       z-index: 10001;
+      max-width: calc(100% - 32px);
+      text-align: center;
+    }
+
+    @media (max-width: 380px) {
+      button#ar-anim-btn,
+      button#ar-move-btn,
+      button#exit-ar-btn {
+        padding: 11px 12px;
+        font-size: 12px;
+      }
+
+      .ar-bottom-bar {
+        gap: 5px;
+      }
     }
   </style>
 </head>
@@ -304,7 +318,6 @@
     </div>
 
     <div id="toast"></div>
-
     <div id="canvas-container"></div>
 
     <div id="ui-3d">
@@ -313,7 +326,6 @@
         <button class="btn-3d" id="btn-3d-next" type="button">⏭ Next Anim</button>
         <button class="btn-3d" id="btn-3d-reset" type="button">🎯 Reset View</button>
       </div>
-
       <button id="start-ar-btn" type="button">📱 View in AR</button>
     </div>
 
@@ -337,6 +349,6 @@
     </div>
   </div>
 
-  <script type="module" src="./main.js?v=8"></script>
+  <script type="module" src="./main.js?v=9"></script>
 </body>
 </html>
