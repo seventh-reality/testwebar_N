@@ -94,7 +94,6 @@ let hasSurfaceHit = false;
 let lastToggleTime = 0;
 let tapBounceUntil = 0;
 
-// Realistic tabletop/floor ball scale in AR
 const BASE_AR_MODEL_SCALE = 0.12;
 let arScaleMultiplier = 1.0;
 
@@ -583,16 +582,6 @@ function setInitialXrCanvasStyle(canvas) {
   canvas.style.touchAction = 'none';
 }
 
-function configureTextureRendererCover() {
-  if (window.XR8 && window.XR8.GlTextureRenderer && typeof window.XR8.GlTextureRenderer.configure === 'function') {
-    try {
-      window.XR8.GlTextureRenderer.configure({ cover: true });
-    } catch (_) {
-      // Ignore if configure options differ
-    }
-  }
-}
-
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
@@ -604,7 +593,6 @@ function buildBallScenePipelineModule() {
 
       if (renderer) {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
 
       addLights(scene);
@@ -674,11 +662,6 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerdown', onArPointerDown);
         canvas.removeEventListener('pointerup', onArPointerUp);
       };
-    },
-    onCanvasSizeChange: () => {
-      if (xrSceneRef && xrSceneRef.renderer) {
-        xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      }
     },
     onUpdate: () => {
       const dt = Math.min(clock.getDelta(), 0.1);
@@ -765,8 +748,6 @@ startArBtn.addEventListener('click', () => {
     container.appendChild(xrCanvas);
 
     try {
-      configureTextureRendererCover();
-
       window.XR8.addCameraPipelineModules([
         window.XR8.GlTextureRenderer.pipelineModule(),
         window.XR8.Threejs.pipelineModule(),
@@ -776,16 +757,10 @@ startArBtn.addEventListener('click', () => {
 
       window.XR8.XrController.configure({ enableWorldPoints: true });
 
-      const runConfig = {
+      window.XR8.run({
         canvas: xrCanvas,
         allowedDevices: window.XR8.XrConfig.device().ANY
-      };
-
-      if (window.XR8.XrConfig && typeof window.XR8.XrConfig.camera === 'function') {
-        runConfig.cameraConfig = { direction: window.XR8.XrConfig.camera().BACK };
-      }
-
-      window.XR8.run(runConfig);
+      });
     } catch (err) {
       console.error('XR8.run failed:', err);
       xrStarted = false;
