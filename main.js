@@ -85,7 +85,6 @@ let isBallEnabledInAR = false;
 let hasSurfaceHit = false;
 let lastToggleTime = 0;
 
-// AR ball scale multiplier (0.25x to 3.5x around base AR size)
 const BASE_AR_MODEL_SCALE = 0.32;
 let arScaleMultiplier = 1.0;
 
@@ -288,11 +287,9 @@ arScaleUp.addEventListener('click', (e) => {
   });
 });
 
-// Flat Surface Reticle helper for AR SLAM
 function createSurfaceReticle() {
   const group = new THREE.Group();
 
-  // Flat plane child aligned with XZ surface plane
   const flatPlane = new THREE.Group();
   flatPlane.rotation.x = -Math.PI / 2;
 
@@ -361,7 +358,6 @@ function projectRayToHorizontalPlane(camera, planeY, outVec) {
   rayOriginTmp.copy(camera.position);
   rayDirTmp.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
 
-  // Keep horizontal floor projection forward in front of camera
   if (rayDirTmp.y >= -0.05) {
     rayDirTmp.y = -0.35;
     rayDirTmp.normalize();
@@ -407,7 +403,6 @@ function updateReticleFromSLAM(camera) {
     }
   }
 
-  // Keep reticle flat on horizontal surface
   reticleObj.group.quaternion.slerp(flatGroundQuat, 0.3);
   currentReticlePos.lerp(targetReticlePos, 0.25);
   reticleObj.group.position.copy(currentReticlePos);
@@ -504,10 +499,23 @@ function attachPinchToScale(canvas) {
   };
 }
 
+function syncXrCanvasAspect(canvas) {
+  if (!canvas) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+}
+
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
     onStart: ({ canvas }) => {
+      syncXrCanvasAspect(canvas);
+
       const { scene, camera, renderer } = window.XR8.Threejs.xrScene();
       xrSceneRef = { scene, camera, renderer, canvas };
 
@@ -553,7 +561,6 @@ function buildBallScenePipelineModule() {
         const dtMs = Date.now() - singleTapStart.time;
         singleTapStart = null;
 
-        // Ignore drags/swipes
         if (movedDist > 16 || dtMs > 600) return;
 
         if (!isBallEnabledInAR) {
@@ -579,7 +586,12 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerup', onArPointerUp);
       };
     },
-    onCanvasSizeChange: () => {
+    onCanvasSizeChange: ({ canvas }) => {
+      if (canvas) {
+        syncXrCanvasAspect(canvas);
+      } else if (xrSceneRef && xrSceneRef.canvas) {
+        syncXrCanvasAspect(xrSceneRef.canvas);
+      }
       if (xrSceneRef && xrSceneRef.renderer) {
         xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
@@ -661,13 +673,16 @@ startArBtn.addEventListener('click', () => {
     xrCanvas.id = 'xr-camera-canvas';
     xrCanvas.style.position = 'fixed';
     xrCanvas.style.inset = '0';
-    xrCanvas.style.width = '100%';
-    xrCanvas.style.height = '100%';
     xrCanvas.style.display = 'block';
     xrCanvas.style.zIndex = '1';
+    syncXrCanvasAspect(xrCanvas);
     container.appendChild(xrCanvas);
 
     try {
+      if (window.XR8.GlTextureRenderer && typeof window.XR8.GlTextureRenderer.configure === 'function') {
+        window.XR8.GlTextureRenderer.configure({ cover: true });
+      }
+
       window.XR8.addCameraPipelineModules([
         window.XR8.GlTextureRenderer.pipelineModule(),
         window.XR8.Threejs.pipelineModule(),
@@ -720,6 +735,8 @@ window.addEventListener('resize', () => {
     previewCamera.updateProjectionMatrix();
     previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     previewRenderer.setSize(window.innerWidth, window.innerHeight);
+  } else if (xrSceneRef && xrSceneRef.canvas) {
+    syncXrCanvasAspect(xrSceneRef.canvas);
   }
 });
 
