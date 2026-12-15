@@ -53,7 +53,15 @@ const previewRenderer = new THREE.WebGLRenderer({
 });
 previewRenderer.setClearColor(0x000000, 0);
 previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-previewRenderer.setSize(window.innerWidth, window.innerHeight);
+const initialCanvasRect = container.getBoundingClientRect();
+previewRenderer.setSize(
+  Math.max(1, initialCanvasRect.width || window.innerWidth),
+  Math.max(1, initialCanvasRect.height || window.innerHeight)
+);
+previewRenderer.domElement.style.width = '100%';
+previewRenderer.domElement.style.height = '100%';
+previewRenderer.domElement.style.display = 'block';
+previewRenderer.domElement.style.touchAction = 'none';
 previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(previewRenderer.domElement);
 
@@ -97,7 +105,8 @@ let tapBounceUntil = 0;
 const BASE_AR_MODEL_SCALE = 0.12;
 let arScaleMultiplier = 1.0;
 
-const clock = new THREE.Clock();
+const previewClock = new THREE.Clock();
+const arClock = new THREE.Clock();
 
 function createContactShadow() {
   const size = 128;
@@ -573,13 +582,23 @@ function attachPinchToScale(canvas) {
 
 function setInitialXrCanvasStyle(canvas) {
   if (!canvas) return;
+
+  // CSS size fills the visible viewport. Do not set canvas.width/height:
+  // XR8 controls the camera canvas drawing buffer and its aspect ratio.
   canvas.style.position = 'fixed';
-  canvas.style.inset = '0';
-  canvas.style.width = '100%';
-  canvas.style.height = '100%';
+  canvas.style.top = '0';
+  canvas.style.left = '0';
+  canvas.style.right = '0';
+  canvas.style.bottom = '0';
+  canvas.style.width = '100vw';
+  canvas.style.height = '100dvh';
+  canvas.style.maxWidth = 'none';
+  canvas.style.maxHeight = 'none';
   canvas.style.display = 'block';
   canvas.style.zIndex = '1';
   canvas.style.touchAction = 'none';
+  canvas.style.margin = '0';
+  canvas.style.padding = '0';
 }
 
 function buildBallScenePipelineModule() {
@@ -597,6 +616,7 @@ function buildBallScenePipelineModule() {
 
       addLights(scene);
 
+      arClock.start();
       lockedFloorY = null;
       reticleObj = createSurfaceReticle();
       reticleObj.group.position.copy(currentReticlePos);
@@ -664,7 +684,7 @@ function buildBallScenePipelineModule() {
       };
     },
     onUpdate: () => {
-      const dt = Math.min(clock.getDelta(), 0.1);
+      const dt = Math.min(arClock.getDelta(), 0.1);
       if (!isInAR) return;
 
       if (!isBallEnabledInAR && xrSceneRef && xrSceneRef.camera) {
@@ -784,16 +804,20 @@ exitArBtn.addEventListener('click', (e) => {
   const xrCanvas = document.getElementById('xr-camera-canvas');
   if (xrCanvas) xrCanvas.remove();
   previewRenderer.domElement.style.display = 'block';
+  previewClock.start();
   xrStarted = false;
   exitARUI();
 });
 
 function handleViewportResize() {
   if (!isInAR) {
-    previewCamera.aspect = window.innerWidth / window.innerHeight;
+    const rect = container.getBoundingClientRect();
+    const width = Math.max(1, rect.width || window.innerWidth);
+    const height = Math.max(1, rect.height || window.innerHeight);
+    previewCamera.aspect = width / height;
     previewCamera.updateProjectionMatrix();
     previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    previewRenderer.setSize(window.innerWidth, window.innerHeight);
+    previewRenderer.setSize(width, height, false);
   }
 }
 
@@ -804,7 +828,7 @@ if (window.visualViewport) {
 
 function animatePreview() {
   requestAnimationFrame(animatePreview);
-  const delta = Math.min(clock.getDelta(), 0.1);
+  const delta = Math.min(previewClock.getDelta(), 0.1);
   if (!isInAR && previewMixer) {
     previewMixer.update(delta);
   }
