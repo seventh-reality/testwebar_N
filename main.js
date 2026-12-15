@@ -20,8 +20,10 @@ const arInstruction = document.getElementById('ar-instruction');
 const arScaleBar = document.getElementById('ar-scale-bar');
 const arScaleDown = document.getElementById('ar-scale-down');
 const arScaleUp = document.getElementById('ar-scale-up');
+const arScaleReset = document.getElementById('ar-scale-reset');
 const arScaleLabel = document.getElementById('ar-scale-label');
 const arAnimBtn = document.getElementById('ar-anim-btn');
+const arMoveBtn = document.getElementById('ar-move-btn');
 const exitArBtn = document.getElementById('exit-ar-btn');
 
 function showToast(msg) {
@@ -31,7 +33,7 @@ function showToast(msg) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toastEl.style.display = 'none';
-  }, 4000);
+  }, 3500);
 }
 
 // 3D Preview Scene
@@ -61,20 +63,26 @@ controls.dampingFactor = 0.06;
 controls.target.set(0, 0.4, 0);
 
 function addLights(targetScene) {
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.4);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 1.5);
   hemi.position.set(0, 4, 0);
   targetScene.add(hemi);
 
-  const dir = new THREE.DirectionalLight(0xffffff, 2.0);
-  dir.position.set(2, 5, 3);
+  const dir = new THREE.DirectionalLight(0xffffff, 2.1);
+  dir.position.set(2.5, 5, 3);
   targetScene.add(dir);
+
+  const fill = new THREE.DirectionalLight(0x93c5fd, 0.65);
+  fill.position.set(-2.5, 2, -2);
+  targetScene.add(fill);
 }
 addLights(previewScene);
 
 // Shared GLB Model & Animation Controller
 let loadedGltf = null;
 let previewModel = null;
+let arGroup = null;
 let arModel = null;
+let arShadowDisc = null;
 let previewMixer = null;
 let arMixer = null;
 let clipNames = [];
@@ -84,15 +92,48 @@ let isInAR = false;
 let isBallEnabledInAR = false;
 let hasSurfaceHit = false;
 let lastToggleTime = 0;
+let tapBounceUntil = 0;
 
 const BASE_AR_MODEL_SCALE = 0.32;
 let arScaleMultiplier = 1.0;
 
 const clock = new THREE.Clock();
 
+function createContactShadow() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.45)');
+  grad.addColorStop(0.6, 'rgba(0, 0, 0, 0.16)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.CircleGeometry(0.24, 32);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.002;
+  return mesh;
+}
+
 function applyArScale() {
+  const now = performance.now();
+  const bounce = now < tapBounceUntil ? 1 + Math.sin(((tapBounceUntil - now) / 180) * Math.PI) * 0.08 : 1;
   if (arModel) {
-    arModel.scale.setScalar(BASE_AR_MODEL_SCALE * arScaleMultiplier);
+    arModel.scale.setScalar(BASE_AR_MODEL_SCALE * arScaleMultiplier * bounce);
+  }
+  if (arShadowDisc) {
+    arShadowDisc.scale.setScalar(arScaleMultiplier * bounce);
   }
   if (arScaleLabel) {
     arScaleLabel.textContent = `Size: ${arScaleMultiplier.toFixed(1)}x`;
@@ -101,6 +142,11 @@ function applyArScale() {
 
 function setArScaleMultiplier(nextVal) {
   arScaleMultiplier = Math.min(3.5, Math.max(0.25, Number(nextVal.toFixed(2))));
+  applyArScale();
+}
+
+function triggerTapBounce() {
+  tapBounceUntil = performance.now() + 180;
   applyArScale();
 }
 
@@ -146,8 +192,12 @@ function applyAnimationToMixer(m, play, restart = false) {
 }
 
 function syncUI() {
+  const placedInAR = Boolean(isInAR && isBallEnabledInAR);
   if (arScaleBar) {
-    arScaleBar.classList.toggle('visible', Boolean(isInAR && isBallEnabledInAR));
+    arScaleBar.classList.toggle('visible', placedInAR);
+  }
+  if (arMoveBtn) {
+    arMoveBtn.classList.toggle('visible', placedInAR);
   }
 
   if (!clipNames.length) {
@@ -166,8 +216,8 @@ function syncUI() {
     arAnimBtn.classList.add('playing');
     if (isInAR) {
       arInstruction.textContent = isBallEnabledInAR
-        ? '✨ Tap ball/button or pinch / + − to scale'
-        : '🎯 Tap reticle on surface to enable ball';
+        ? '✨ Animating • Pinch or + − to scale'
+        : '🎯 Tap reticle on surface to place ball';
     }
   } else {
     btn3dPlay.textContent = '▶ Play Anim';
@@ -203,6 +253,7 @@ function toggleAnimation() {
     showToast('ball.glb lo animation ledu');
     return;
   }
+  triggerTapBounce();
   setPlayingState(!isPlaying, !isPlaying);
 }
 
@@ -275,18 +326,38 @@ arScaleUp.addEventListener('click', (e) => {
   setArScaleMultiplier(arScaleMultiplier + 0.15);
 });
 
+arScaleReset.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setArScaleMultiplier(1.0);
+});
+
+arMoveBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!isInAR) return;
+  isBallEnabledInAR = false;
+  setPlayingState(false, true);
+  if (arGroup) arGroup.visible = false;
+  if (reticleObj) {
+    reticleObj.group.visible = true;
+    reticleObj.group.position.copy(currentReticlePos);
+  }
+  syncUI();
+  showToast('Reticle scan mode: tap surface to place ball');
+});
+
 ['click', 'pointerup'].forEach((evtName) => {
   arAnimBtn.addEventListener(evtName, (e) => {
     e.stopPropagation();
     e.preventDefault();
     if (!isBallEnabledInAR) {
-      showToast('Mundhu surface reticle meedha tap chesi ball enable cheyyi.');
+      showToast('Mundhu surface reticle meedha tap chesi ball place cheyyi.');
       return;
     }
     toggleAnimation();
   });
 });
 
+// Flat Surface Reticle helper for AR SLAM
 function createSurfaceReticle() {
   const group = new THREE.Group();
 
@@ -416,7 +487,7 @@ function updateReticleFromSLAM(camera) {
 }
 
 function enableBallAtReticle(camera, clientX, clientY, domEl) {
-  if (!arModel) return;
+  if (!arGroup || !arModel) return;
 
   let placed = false;
   if (domEl && typeof clientX === 'number' && typeof clientY === 'number') {
@@ -426,26 +497,26 @@ function enableBallAtReticle(camera, clientX, clientY, domEl) {
       const ny = Math.min(Math.max((clientY - rect.top) / rect.height, 0), 1);
       const tapHit = querySurfaceHit(nx, ny);
       if (tapHit && tapHit.position) {
-        arModel.position.set(tapHit.position.x, tapHit.position.y, tapHit.position.z);
+        arGroup.position.set(tapHit.position.x, tapHit.position.y, tapHit.position.z);
         placed = true;
       }
     }
   }
 
   if (!placed) {
-    arModel.position.copy(reticleObj ? reticleObj.group.position : currentReticlePos);
+    arGroup.position.copy(reticleObj ? reticleObj.group.position : currentReticlePos);
   }
 
-  arModel.quaternion.identity();
-  arScaleMultiplier = 1.0;
-  applyArScale();
-
+  arGroup.quaternion.identity();
   if (camera) {
-    const dx = camera.position.x - arModel.position.x;
-    const dz = camera.position.z - arModel.position.z;
-    arModel.rotation.y = Math.atan2(dx, dz);
+    const dx = camera.position.x - arGroup.position.x;
+    const dz = camera.position.z - arGroup.position.z;
+    arGroup.rotation.y = Math.atan2(dx, dz);
   }
 
+  arScaleMultiplier = 1.0;
+  triggerTapBounce();
+  arGroup.visible = true;
   arModel.visible = true;
   isBallEnabledInAR = true;
 
@@ -531,16 +602,22 @@ function buildBallScenePipelineModule() {
       reticleObj.group.position.copy(currentReticlePos);
       scene.add(reticleObj.group);
 
+      arGroup = new THREE.Group();
+      arGroup.visible = false;
+      scene.add(arGroup);
+
+      arShadowDisc = createContactShadow();
+      arGroup.add(arShadowDisc);
+
       if (loadedGltf && loadedGltf.scene) {
         arModel = loadedGltf.scene.clone(true);
-        arScaleMultiplier = 1.0;
-        applyArScale();
-        arModel.position.copy(currentReticlePos);
         arModel.visible = false;
-        scene.add(arModel);
+        arGroup.add(arModel);
         arMixer = createMixerForModel(arModel);
       }
 
+      arScaleMultiplier = 1.0;
+      applyArScale();
       isBallEnabledInAR = false;
       hasSurfaceHit = false;
       setPlayingState(false, true);
@@ -604,6 +681,10 @@ function buildBallScenePipelineModule() {
         updateReticleFromSLAM(xrSceneRef.camera);
       }
 
+      if (isBallEnabledInAR && performance.now() < tapBounceUntil) {
+        applyArScale();
+      }
+
       if (arMixer && isBallEnabledInAR) {
         arMixer.update(dt);
       }
@@ -618,7 +699,9 @@ function buildBallScenePipelineModule() {
       }
       xrSceneRef = null;
       reticleObj = null;
+      arGroup = null;
       arModel = null;
+      arShadowDisc = null;
       arMixer = null;
       isBallEnabledInAR = false;
       hasSurfaceHit = false;
@@ -729,7 +812,7 @@ exitArBtn.addEventListener('click', (e) => {
   exitARUI();
 });
 
-window.addEventListener('resize', () => {
+function handleViewportResize() {
   if (!isInAR) {
     previewCamera.aspect = window.innerWidth / window.innerHeight;
     previewCamera.updateProjectionMatrix();
@@ -738,7 +821,12 @@ window.addEventListener('resize', () => {
   } else if (xrSceneRef && xrSceneRef.canvas) {
     syncXrCanvasAspect(xrSceneRef.canvas);
   }
-});
+}
+
+window.addEventListener('resize', handleViewportResize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', handleViewportResize);
+}
 
 function animatePreview() {
   requestAnimationFrame(animatePreview);
