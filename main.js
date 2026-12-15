@@ -1,6 +1,8 @@
-const THREE = window.THREE;
-const OrbitControls = THREE && THREE.OrbitControls;
-const GLTFLoader = THREE && THREE.GLTFLoader;
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/+esm';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js/+esm';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js/+esm';
+
+window.THREE = THREE;
 
 const container = document.getElementById('canvas-container');
 const modeBadge = document.getElementById('mode-badge');
@@ -28,11 +30,6 @@ function showToast(msg) {
   }, 4000);
 }
 
-if (!THREE || !OrbitControls || !GLTFLoader) {
-  showToast('Three.js scripts load avvaledhu. index.html check cheyyi.');
-  throw new Error('Missing global THREE / OrbitControls / GLTFLoader');
-}
-
 function getSafeDpr() {
   return Math.min(window.devicePixelRatio || 1, 2);
 }
@@ -48,7 +45,6 @@ function syncRendererSize(renderer, camera, width, height) {
   }
 }
 
-// 3D Preview Scene (unchanged core behavior)
 const previewScene = new THREE.Scene();
 const previewCamera = new THREE.PerspectiveCamera(
   60,
@@ -84,7 +80,6 @@ function addLights(targetScene) {
 }
 addLights(previewScene);
 
-// Shared GLB Model & Animation Controller
 let loadedGltf = null;
 let previewModel = null;
 let arModel = null;
@@ -263,7 +258,6 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
   });
 });
 
-// Surface Reticle helper for AR SLAM
 function createSurfaceReticle() {
   const group = new THREE.Group();
 
@@ -296,12 +290,11 @@ function createSurfaceReticle() {
 let xrStarted = false;
 let xrSceneRef = null;
 let reticleObj = null;
-let currentReticlePos = new THREE.Vector3(0, -0.45, -1.4);
+const currentReticlePos = new THREE.Vector3(0, -0.45, -1.4);
 
 function updateReticleFromSLAM(camera) {
   if (!reticleObj || !camera) return;
 
-  // Try 8th Wall XrController hitTest at screen center (0.5, 0.5) if supported
   let hitPlaced = false;
   if (window.XR8 && window.XR8.XrController && typeof window.XR8.XrController.hitTest === 'function') {
     try {
@@ -378,7 +371,6 @@ function buildBallScenePipelineModule() {
         arModel = loadedGltf.scene.clone(true);
         arModel.scale.setScalar(0.35);
         arModel.position.copy(currentReticlePos);
-        // Do NOT auto-enable ball until user taps reticle/surface
         arModel.visible = false;
         scene.add(arModel);
         arMixer = createMixerForModel(arModel);
@@ -391,13 +383,11 @@ function buildBallScenePipelineModule() {
       const onArPointerDown = (e) => {
         if (!isInAR || !xrSceneRef) return;
 
-        // Step 1: Before ball is enabled, tapping reticle/surface enables & places the ball
         if (!isBallEnabledInAR) {
           enableBallAtReticle(xrSceneRef.camera);
           return;
         }
 
-        // Step 2: Once ball is enabled, tapping the ball toggles animation
         if (
           arModel &&
           hitTestObjectAtScreenPoint(arModel, xrSceneRef.camera, e.clientX, e.clientY, xrSceneRef.canvas)
