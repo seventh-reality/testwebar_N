@@ -357,7 +357,6 @@ arMoveBtn.addEventListener('click', (e) => {
   });
 });
 
-// Flat Surface Reticle helper for AR SLAM
 function createSurfaceReticle() {
   const group = new THREE.Group();
 
@@ -538,6 +537,7 @@ function attachPinchToScale(canvas) {
   const onTouchStart = (e) => {
     if (!isInAR || !isBallEnabledInAR) return;
     if (e.touches.length === 2) {
+      e.preventDefault();
       isPinching = true;
       pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
       pinchStartScale = arScaleMultiplier;
@@ -546,6 +546,7 @@ function attachPinchToScale(canvas) {
 
   const onTouchMove = (e) => {
     if (!isInAR || !isBallEnabledInAR || !isPinching || e.touches.length !== 2) return;
+    e.preventDefault();
     const dist = getTouchDist(e.touches[0], e.touches[1]);
     if (pinchStartDist > 10) {
       const ratio = dist / pinchStartDist;
@@ -559,8 +560,8 @@ function attachPinchToScale(canvas) {
     }
   };
 
-  canvas.addEventListener('touchstart', onTouchStart, { passive: true });
-  canvas.addEventListener('touchmove', onTouchMove, { passive: true });
+  canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+  canvas.addEventListener('touchmove', onTouchMove, { passive: false });
   canvas.addEventListener('touchend', onTouchEnd, { passive: true });
 
   return () => {
@@ -570,22 +571,22 @@ function attachPinchToScale(canvas) {
   };
 }
 
-function syncXrCanvasAspect(canvas) {
+function setInitialXrCanvasStyle(canvas) {
   if (!canvas) return;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${h}px`;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
+  canvas.style.position = 'fixed';
+  canvas.style.inset = '0';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.display = 'block';
+  canvas.style.zIndex = '1';
+  canvas.style.touchAction = 'none';
 }
 
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
     onStart: ({ canvas }) => {
-      syncXrCanvasAspect(canvas);
+      setInitialXrCanvasStyle(canvas);
 
       const { scene, camera, renderer } = window.XR8.Threejs.xrScene();
       xrSceneRef = { scene, camera, renderer, canvas };
@@ -663,12 +664,7 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerup', onArPointerUp);
       };
     },
-    onCanvasSizeChange: ({ canvas }) => {
-      if (canvas) {
-        syncXrCanvasAspect(canvas);
-      } else if (xrSceneRef && xrSceneRef.canvas) {
-        syncXrCanvasAspect(xrSceneRef.canvas);
-      }
+    onCanvasSizeChange: () => {
       if (xrSceneRef && xrSceneRef.renderer) {
         xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
@@ -754,11 +750,7 @@ startArBtn.addEventListener('click', () => {
 
     const xrCanvas = document.createElement('canvas');
     xrCanvas.id = 'xr-camera-canvas';
-    xrCanvas.style.position = 'fixed';
-    xrCanvas.style.inset = '0';
-    xrCanvas.style.display = 'block';
-    xrCanvas.style.zIndex = '1';
-    syncXrCanvasAspect(xrCanvas);
+    setInitialXrCanvasStyle(xrCanvas);
     container.appendChild(xrCanvas);
 
     try {
@@ -818,8 +810,6 @@ function handleViewportResize() {
     previewCamera.updateProjectionMatrix();
     previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     previewRenderer.setSize(window.innerWidth, window.innerHeight);
-  } else if (xrSceneRef && xrSceneRef.canvas) {
-    syncXrCanvasAspect(xrSceneRef.canvas);
   }
 }
 
