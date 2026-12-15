@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
   <title>Ball 3D & 8th Wall SLAM WebAR</title>
 
   <script
@@ -50,7 +50,7 @@
 
     .top-bar {
       position: fixed;
-      top: 16px;
+      top: max(14px, env(safe-area-inset-top));
       left: 16px;
       right: 16px;
       display: flex;
@@ -61,18 +61,19 @@
     }
 
     .badge {
-      background: rgba(15, 23, 42, 0.78);
+      background: rgba(15, 23, 42, 0.82);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.16);
       padding: 8px 14px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
     }
 
     #ui-3d {
       position: fixed;
-      bottom: 24px;
+      bottom: max(22px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -98,7 +99,7 @@
     button.btn-3d {
       appearance: none;
       border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.86);
       backdrop-filter: blur(12px);
       color: #ffffff;
       padding: 10px 14px;
@@ -145,37 +146,41 @@
 
     .ar-instruction {
       position: fixed;
-      top: 76px;
+      top: calc(max(14px, env(safe-area-inset-top)) + 54px);
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.84);
+      background: rgba(15, 23, 42, 0.86);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.25);
-      padding: 10px 20px;
+      padding: 10px 18px;
       border-radius: 999px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       color: #ffffff;
+      max-width: calc(100% - 32px);
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       text-align: center;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
     }
 
     .ar-scale-bar {
       position: fixed;
-      bottom: 98px;
+      bottom: calc(max(24px, env(safe-area-inset-bottom)) + 66px);
       left: 50%;
       transform: translateX(-50%);
       display: none;
       align-items: center;
-      gap: 10px;
-      background: rgba(15, 23, 42, 0.82);
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.86);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.22);
       padding: 6px 12px;
       border-radius: 999px;
       pointer-events: auto;
       z-index: 10000;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
     }
 
     .ar-scale-bar.visible {
@@ -185,12 +190,12 @@
     .scale-btn {
       appearance: none;
       border: 1px solid rgba(255, 255, 255, 0.25);
-      background: rgba(30, 41, 59, 0.9);
+      background: rgba(30, 41, 59, 0.92);
       color: #ffffff;
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       line-height: 1;
       cursor: pointer;
@@ -199,33 +204,47 @@
     .scale-label {
       font-size: 12px;
       font-weight: 700;
-      min-width: 64px;
+      min-width: 62px;
       text-align: center;
       color: #e2e8f0;
     }
 
+    .scale-reset-btn {
+      appearance: none;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(2, 132, 199, 0.28);
+      color: #bae6fd;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .ar-bottom-bar {
       position: fixed;
-      bottom: 36px;
+      bottom: max(24px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       display: flex;
-      gap: 10px;
+      gap: 8px;
       pointer-events: auto;
       z-index: 10000;
     }
 
     button#ar-anim-btn,
+    button#ar-move-btn,
     button#exit-ar-btn {
       appearance: none;
-      border: 2px solid rgba(255, 255, 255, 0.3);
+      border: 2px solid rgba(255, 255, 255, 0.28);
       color: #ffffff;
-      padding: 14px 24px;
+      padding: 13px 18px;
       border-radius: 999px;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+      white-space: nowrap;
     }
 
     button#ar-anim-btn {
@@ -236,14 +255,26 @@
       background: linear-gradient(135deg, #059669, #10b981);
     }
 
+    button#ar-move-btn {
+      display: none;
+      background: rgba(30, 41, 59, 0.92);
+      padding: 13px 14px;
+    }
+
+    button#ar-move-btn.visible {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     button#exit-ar-btn {
-      background: rgba(220, 38, 38, 0.9);
-      padding: 14px 18px;
+      background: rgba(220, 38, 38, 0.92);
+      padding: 13px 16px;
     }
 
     #toast {
       position: fixed;
-      top: 64px;
+      top: calc(max(14px, env(safe-area-inset-top)) + 102px);
       left: 50%;
       transform: translateX(-50%);
       background: rgba(15, 23, 42, 0.94);
@@ -287,15 +318,17 @@
         <button class="scale-btn" id="ar-scale-down" type="button">−</button>
         <span class="scale-label" id="ar-scale-label">Size: 1.0x</span>
         <button class="scale-btn" id="ar-scale-up" type="button">+</button>
+        <button class="scale-reset-btn" id="ar-scale-reset" type="button">1.0x</button>
       </div>
 
       <div class="ar-bottom-bar">
         <button id="ar-anim-btn" type="button">▶ Play Animation</button>
+        <button id="ar-move-btn" type="button">🎯 Move</button>
         <button id="exit-ar-btn" type="button">✕ Exit</button>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./main.js?v=6"></script>
+  <script type="module" src="./main.js?v=7"></script>
 </body>
 </html>
