@@ -78,6 +78,7 @@ let currentAnimIndex = 0;
 let isPlaying = false;
 let isInAR = false;
 let isBallEnabledInAR = false;
+let hasSurfaceHit = false;
 let lastToggleTime = 0;
 const clock = new THREE.Clock();
 
@@ -148,9 +149,13 @@ function syncUI() {
     arAnimBtn.textContent = '▶ Play Animation';
     arAnimBtn.classList.remove('playing');
     if (isInAR) {
-      arInstruction.textContent = isBallEnabledInAR
-        ? '👆 Click the button or touch the ball'
-        : '🎯 Scan surface & tap reticle to enable ball';
+      if (isBallEnabledInAR) {
+        arInstruction.textContent = '👆 Click the button or touch the ball';
+      } else {
+        arInstruction.textContent = hasSurfaceHit
+          ? '✅ Surface locked! Tap reticle to enable ball'
+          : '🔍 Move phone slowly over floor/table & tap reticle';
+      }
     }
   }
 }
@@ -246,11 +251,11 @@ previewRenderer.domElement.addEventListener('pointerdown', (e) => {
   });
 });
 
-// Surface Reticle helper for AR SLAM
+// Compact Surface Reticle for AR SLAM
 function createSurfaceReticle() {
   const group = new THREE.Group();
 
-  const outerGeo = new THREE.RingGeometry(0.16, 0.2, 44);
+  const outerGeo = new THREE.RingGeometry(0.09, 0.115, 40);
   outerGeo.rotateX(-Math.PI / 2);
   const outerMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
@@ -261,55 +266,69 @@ function createSurfaceReticle() {
   const outerRing = new THREE.Mesh(outerGeo, outerMat);
   group.add(outerRing);
 
-  const innerGeo = new THREE.CircleGeometry(0.045, 28);
+  const innerGeo = new THREE.CircleGeometry(0.025, 24);
   innerGeo.rotateX(-Math.PI / 2);
   const innerMat = new THREE.MeshBasicMaterial({
     color: 0x22d3ee,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.85
+    opacity: 0.9
   });
   const innerDot = new THREE.Mesh(innerGeo, innerMat);
   group.add(innerDot);
 
   group.visible = true;
-  return { group, outerRing, innerDot };
+  return { group, outerRing, innerDot, outerMat };
 }
 
 let xrStarted = false;
 let xrSceneRef = null;
 let reticleObj = null;
-const currentReticlePos = new THREE.Vector3(0, -0.45, -1.4);
-const targetReticlePos = new THREE.Vector3(0, -0.45, -1.4);
+const currentReticlePos = new THREE.Vector3(0, -0.85, -1.45);
+const targetReticlePos = new THREE.Vector3(0, -0.85, -1.45);
 const upVec = new THREE.Vector3(0, 1, 0);
 const normalVec = new THREE.Vector3(0, 1, 0);
 const targetQuat = new THREE.Quaternion();
+const hitQuat = new THREE.Quaternion();
+
+function querySurfaceHit(normX, normY) {
+  if (!window.XR8 || !window.XR8.XrController || typeof window.XR8.XrController.hitTest !== 'function') {
+    return null;
+  }
+  try {
+    const hits = window.XR8.XrController.hitTest(normX, normY, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']);
+    if (hits && hits.length > 0 && hits[0].position) {
+      return hits[0];
+    }
+  } catch (_) {
+    // Ignore if hitTest is not yet ready
+  }
+  return null;
+}
 
 function updateReticleFromSLAM(camera) {
   if (!reticleObj || !camera) return;
 
-  let hitPlaced = false;
-  if (window.XR8 && window.XR8.XrController && typeof window.XR8.XrController.hitTest === 'function') {
-    try {
-      const hits = window.XR8.XrController.hitTest(0.5, 0.5, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE']);
-      if (hits && hits.length > 0 && hits[0].position) {
-        const p = hits[0].position;
-        targetReticlePos.set(p.x, p.y, p.z);
-        if (hits[0].normal) {
-          normalVec.set(hits[0].normal.x, hits[0].normal.y, hits[0].normal.z).normalize();
-          targetQuat.setFromUnitVectors(upVec, normalVec);
-          reticleObj.group.quaternion.slerp(targetQuat, 0.25);
-        } else {
-          reticleObj.group.quaternion.slerp(new THREE.Quaternion(), 0.25);
-        }
-        hitPlaced = true;
-      }
-    } catch (_) {
-      // Fallback below
-    }
-  }
+  const hit = querySurfaceHit(0.5, 0.5);
+  const prevHitState = hasSurfaceHit;
 
-  if (!hitPlaced) {
+  if (hit) {
+    const p = hit.position;
+    targetReticlePos.set(p.x, p.y, p.z);
+    if (hit.rotation && typeof hit.rotation.x === 'number') {
+      hitQuat.set(hit.rotation.x, hit.rotation.y, hit.rotation.z, hit.rotation.w);
+      reticleObj.group.quaternion.slerp(hitQuat, 0.3);
+    } else if (hit.normal) {
+      normalVec.set(hit.normal.x, hit.normal.y, hit.normal.z).normalize();
+      targetQuat.setFromUnitVectors(upVec, normalVec);
+      reticleObj.group.quaternion.slerp(targetQuat, 0.3);
+    }
+    hasSurfaceHit = true;
+    reticleObj.outerMat.color.setHex(0x10b981);
+  } else {
+    hasSurfaceHit = false;
+    reticleObj.outerMat.color.setHex(0x38bdf8);
+
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     forward.y = 0;
     if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
@@ -317,23 +336,45 @@ function updateReticleFromSLAM(camera) {
 
     targetReticlePos
       .copy(camera.position)
-      .addScaledVector(forward, 1.35);
-    targetReticlePos.y = camera.position.y - 0.55;
+      .addScaledVector(forward, 1.45);
+    targetReticlePos.y = camera.position.y - 0.85;
     reticleObj.group.quaternion.slerp(new THREE.Quaternion(), 0.25);
   }
 
-  currentReticlePos.lerp(targetReticlePos, 0.22);
+  currentReticlePos.lerp(targetReticlePos, 0.25);
   reticleObj.group.position.copy(currentReticlePos);
 
-  const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.06;
+  const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.07;
   reticleObj.outerRing.scale.setScalar(pulse);
+
+  if (prevHitState !== hasSurfaceHit) {
+    syncUI();
+  }
 }
 
-function enableBallAtReticle(camera) {
+function enableBallAtReticle(camera, clientX, clientY, domEl) {
   if (!arModel) return;
-  arModel.position.copy(reticleObj ? reticleObj.group.position : currentReticlePos);
+
+  let placed = false;
+  if (domEl && typeof clientX === 'number' && typeof clientY === 'number') {
+    const rect = domEl.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const nx = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
+      const ny = Math.min(Math.max((clientY - rect.top) / rect.height, 0), 1);
+      const tapHit = querySurfaceHit(nx, ny);
+      if (tapHit && tapHit.position) {
+        arModel.position.set(tapHit.position.x, tapHit.position.y, tapHit.position.z);
+        placed = true;
+      }
+    }
+  }
+
+  if (!placed) {
+    arModel.position.copy(reticleObj ? reticleObj.group.position : currentReticlePos);
+  }
+
   arModel.quaternion.identity();
-  arModel.scale.setScalar(0.35);
+  arModel.scale.setScalar(0.32);
 
   if (camera) {
     const dx = camera.position.x - arModel.position.x;
@@ -361,6 +402,7 @@ function buildBallScenePipelineModule() {
 
       if (renderer) {
         renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
 
       addLights(scene);
@@ -371,7 +413,7 @@ function buildBallScenePipelineModule() {
 
       if (loadedGltf && loadedGltf.scene) {
         arModel = loadedGltf.scene.clone(true);
-        arModel.scale.setScalar(0.35);
+        arModel.scale.setScalar(0.32);
         arModel.position.copy(currentReticlePos);
         arModel.visible = false;
         scene.add(arModel);
@@ -379,6 +421,7 @@ function buildBallScenePipelineModule() {
       }
 
       isBallEnabledInAR = false;
+      hasSurfaceHit = false;
       setPlayingState(false, true);
       syncUI();
 
@@ -386,7 +429,7 @@ function buildBallScenePipelineModule() {
         if (!isInAR || !xrSceneRef) return;
 
         if (!isBallEnabledInAR) {
-          enableBallAtReticle(xrSceneRef.camera);
+          enableBallAtReticle(xrSceneRef.camera, e.clientX, e.clientY, xrSceneRef.canvas);
           return;
         }
 
@@ -402,6 +445,11 @@ function buildBallScenePipelineModule() {
       buildBallScenePipelineModule._cleanup = () => {
         canvas.removeEventListener('pointerdown', onArPointerDown);
       };
+    },
+    onCanvasSizeChange: () => {
+      if (xrSceneRef && xrSceneRef.renderer) {
+        xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      }
     },
     onUpdate: () => {
       const dt = Math.min(clock.getDelta(), 0.1);
@@ -428,6 +476,7 @@ function buildBallScenePipelineModule() {
       arModel = null;
       arMixer = null;
       isBallEnabledInAR = false;
+      hasSurfaceHit = false;
     }
   };
 }
@@ -435,6 +484,7 @@ function buildBallScenePipelineModule() {
 function enterARUI() {
   isInAR = true;
   isBallEnabledInAR = false;
+  hasSurfaceHit = false;
   document.documentElement.style.background = 'transparent';
   document.body.style.background = 'transparent';
   ui3d.classList.add('hidden');
@@ -447,6 +497,7 @@ function enterARUI() {
 function exitARUI() {
   isInAR = false;
   isBallEnabledInAR = false;
+  hasSurfaceHit = false;
   document.documentElement.style.background = '';
   document.body.style.background = '';
   arOverlay.classList.remove('active');
@@ -488,10 +539,16 @@ startArBtn.addEventListener('click', () => {
 
       window.XR8.XrController.configure({ enableWorldPoints: true });
 
-      window.XR8.run({
+      const runConfig = {
         canvas: xrCanvas,
         allowedDevices: window.XR8.XrConfig.device().ANY
-      });
+      };
+
+      if (window.XR8.XrConfig && typeof window.XR8.XrConfig.camera === 'function') {
+        runConfig.cameraConfig = { direction: window.XR8.XrConfig.camera().BACK };
+      }
+
+      window.XR8.run(runConfig);
     } catch (err) {
       console.error('XR8.run failed:', err);
       xrStarted = false;
