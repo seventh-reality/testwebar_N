@@ -94,7 +94,8 @@ let hasSurfaceHit = false;
 let lastToggleTime = 0;
 let tapBounceUntil = 0;
 
-const BASE_AR_MODEL_SCALE = 0.32;
+// Realistic tabletop/floor ball scale in AR
+const BASE_AR_MODEL_SCALE = 0.12;
 let arScaleMultiplier = 1.0;
 
 const clock = new THREE.Clock();
@@ -114,7 +115,7 @@ function createContactShadow() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.CircleGeometry(0.24, 32);
+  const geo = new THREE.CircleGeometry(0.11, 32);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
@@ -141,7 +142,7 @@ function applyArScale() {
 }
 
 function setArScaleMultiplier(nextVal) {
-  arScaleMultiplier = Math.min(3.5, Math.max(0.25, Number(nextVal.toFixed(2))));
+  arScaleMultiplier = Math.min(2.5, Math.max(0.25, Number(nextVal.toFixed(2))));
   applyArScale();
 }
 
@@ -597,7 +598,6 @@ function buildBallScenePipelineModule() {
     name: 'ball-slam-module',
     onStart: ({ canvas }) => {
       setInitialXrCanvasStyle(canvas);
-      configureTextureRendererCover();
 
       const { scene, camera, renderer } = window.XR8.Threejs.xrScene();
       xrSceneRef = { scene, camera, renderer, canvas };
@@ -675,11 +675,7 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerup', onArPointerUp);
       };
     },
-    onCameraStatusChange: () => {
-      configureTextureRendererCover();
-    },
     onCanvasSizeChange: () => {
-      configureTextureRendererCover();
       if (xrSceneRef && xrSceneRef.renderer) {
         xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
@@ -787,13 +783,6 @@ startArBtn.addEventListener('click', () => {
 
       if (window.XR8.XrConfig && typeof window.XR8.XrConfig.camera === 'function') {
         runConfig.cameraConfig = { direction: window.XR8.XrConfig.camera().BACK };
-      }
-
-      if (window.XR8.XrConfig && typeof window.XR8.XrConfig.canvas === 'function') {
-        const canvasCfg = window.XR8.XrConfig.canvas();
-        if (canvasCfg && canvasCfg.FILL_VIEWPORT) {
-          runConfig.canvasConfig = { canvas: xrCanvas, fillMode: canvasCfg.FILL_VIEWPORT };
-        }
       }
 
       window.XR8.run(runConfig);
