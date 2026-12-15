@@ -582,11 +582,22 @@ function setInitialXrCanvasStyle(canvas) {
   canvas.style.touchAction = 'none';
 }
 
+function configureTextureRendererCover() {
+  if (window.XR8 && window.XR8.GlTextureRenderer && typeof window.XR8.GlTextureRenderer.configure === 'function') {
+    try {
+      window.XR8.GlTextureRenderer.configure({ cover: true });
+    } catch (_) {
+      // Ignore if configure options differ
+    }
+  }
+}
+
 function buildBallScenePipelineModule() {
   return {
     name: 'ball-slam-module',
     onStart: ({ canvas }) => {
       setInitialXrCanvasStyle(canvas);
+      configureTextureRendererCover();
 
       const { scene, camera, renderer } = window.XR8.Threejs.xrScene();
       xrSceneRef = { scene, camera, renderer, canvas };
@@ -664,7 +675,11 @@ function buildBallScenePipelineModule() {
         canvas.removeEventListener('pointerup', onArPointerUp);
       };
     },
+    onCameraStatusChange: () => {
+      configureTextureRendererCover();
+    },
     onCanvasSizeChange: () => {
+      configureTextureRendererCover();
       if (xrSceneRef && xrSceneRef.renderer) {
         xrSceneRef.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
@@ -754,9 +769,7 @@ startArBtn.addEventListener('click', () => {
     container.appendChild(xrCanvas);
 
     try {
-      if (window.XR8.GlTextureRenderer && typeof window.XR8.GlTextureRenderer.configure === 'function') {
-        window.XR8.GlTextureRenderer.configure({ cover: true });
-      }
+      configureTextureRendererCover();
 
       window.XR8.addCameraPipelineModules([
         window.XR8.GlTextureRenderer.pipelineModule(),
@@ -774,6 +787,13 @@ startArBtn.addEventListener('click', () => {
 
       if (window.XR8.XrConfig && typeof window.XR8.XrConfig.camera === 'function') {
         runConfig.cameraConfig = { direction: window.XR8.XrConfig.camera().BACK };
+      }
+
+      if (window.XR8.XrConfig && typeof window.XR8.XrConfig.canvas === 'function') {
+        const canvasCfg = window.XR8.XrConfig.canvas();
+        if (canvasCfg && canvasCfg.FILL_VIEWPORT) {
+          runConfig.canvasConfig = { canvas: xrCanvas, fillMode: canvasCfg.FILL_VIEWPORT };
+        }
       }
 
       window.XR8.run(runConfig);
